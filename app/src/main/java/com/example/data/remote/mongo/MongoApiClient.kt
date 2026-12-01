@@ -11,7 +11,7 @@ import java.util.concurrent.TimeUnit
 
 object MongoApiClient {
 
-    private const val DEFAULT_BASE_URL = "http://10.0.2.2:5000/"
+    private const val DEFAULT_BASE_URL = "https://playloop-i1kp.onrender.com/"
 
     private fun resolveBaseUrl(): String {
         val raw = runCatching { BuildConfig.API_BASE_URL }.getOrNull().orEmpty().trim()
@@ -27,9 +27,9 @@ object MongoApiClient {
 
     private val okHttpClient: OkHttpClient by lazy {
         OkHttpClient.Builder()
-            .connectTimeout(5, TimeUnit.SECONDS)
-            .readTimeout(15, TimeUnit.SECONDS)
-            .writeTimeout(15, TimeUnit.SECONDS)
+            .connectTimeout(45, TimeUnit.SECONDS)
+            .readTimeout(45, TimeUnit.SECONDS)
+            .writeTimeout(45, TimeUnit.SECONDS)
             .addInterceptor(
                 HttpLoggingInterceptor().apply {
                     level = HttpLoggingInterceptor.Level.BASIC
