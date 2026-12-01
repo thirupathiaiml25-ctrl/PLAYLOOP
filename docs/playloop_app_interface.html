@@ -230,6 +230,16 @@
       font-size: 13px; font-weight: 600; box-shadow: 0 10px 30px rgba(0,0,0,0.35);
       max-width: 360px; display: none;
     }
+    .modal-backdrop {
+      position: fixed; inset: 0; z-index: 950;
+      background: rgba(15, 23, 42, 0.6);
+      display: flex; align-items: center; justify-content: center; padding: 16px;
+    }
+    .modal-card {
+      width: 100%; max-width: 500px; max-height: 90vh; overflow-y: auto;
+      background: #fff; border-radius: 20px; padding: 20px;
+      box-shadow: 0 24px 60px rgba(0,0,0,0.35);
+    }
     .hidden { display: none !important; }
   </style>
 </head>
@@ -441,6 +451,7 @@
             <div id="radar-list" style="display:flex;flex-direction:column;gap:8px;max-height:330px;overflow-y:auto;"></div>
           </div>
         </div>
+        <div id="radar-selected-card" class="card hidden"></div>
       </section>
 
       <!-- TURFS & BOOKING TAB -->
@@ -550,6 +561,9 @@
     </main>
   </div>
 
+  <div id="modal-backdrop" class="modal-backdrop hidden" onclick="if(event.target===this)closeModal()">
+    <div id="modal-card" class="modal-card"></div>
+  </div>
   <div id="toast" class="toast"></div>
 
   <script>
@@ -571,6 +585,7 @@
       loginOtpSent: false,
       radarFilter: 'ALL',
       radarData: { facilities: [], players: [] },
+      selectedRadarItem: null,
       activeTab: 'auth',
       chatPollTimer: null
     };
@@ -618,9 +633,14 @@
       try {
         const uid = state.user?.id || '';
         const data = await api(`/api/sync${uid ? `?userId=${encodeURIComponent(uid)}` : ''}`);
-        if (data.currentUser) {
-          state.user = data.currentUser;
-          localStorage.setItem('playloop_user', JSON.stringify(state.user));
+        if (uid) {
+          if (data.currentUser) {
+            state.user = data.currentUser;
+            localStorage.setItem('playloop_user', JSON.stringify(state.user));
+          } else {
+            state.user = null;
+            localStorage.removeItem('playloop_user');
+          }
         }
         state.players = data.players || [];
         state.facilities = data.facilities || [];
@@ -917,34 +937,193 @@
       } catch (e) { toast(e.message, true); }
     }
 
-    async function invitePlayer(targetUserId, name) {
+    function openModal(html) {
+      document.getElementById('modal-card').innerHTML = html;
+      document.getElementById('modal-backdrop').classList.remove('hidden');
+    }
+
+    function closeModal() {
+      document.getElementById('modal-backdrop').classList.add('hidden');
+      document.getElementById('modal-card').innerHTML = '';
+    }
+
+    function selectRadarFacility(facId) {
+      const f = (state.radarData.facilities || []).find(x => x.id === facId) || state.facilities.find(x => x.id === facId);
+      if (!f) return;
+      state.selectedRadarItem = { kind: 'fac', item: f };
+      renderRadarSelected();
+    }
+
+    function selectRadarPlayer(playerId) {
+      const p = (state.radarData.players || []).find(x => x.id === playerId) || state.players.find(x => x.id === playerId);
+      if (!p) return;
+      state.selectedRadarItem = { kind: 'player', item: p };
+      renderRadarSelected();
+    }
+
+    function openPlayerProfile(playerId) {
+      const p = (state.radarData.players || []).find(x => x.id === playerId) || state.players.find(x => x.id === playerId);
+      if (!p) return;
+      const reviews = state.ratings.filter(r => r.toUserId === p.id);
+      openModal(`
+        <div class="between" style="margin-bottom:10px;">
+          <div>
+            <h2 style="margin:0;">${esc(p.displayName)}</h2>
+            <div class="muted">@${esc(p.username)} • ${esc(p.locationArea)}</div>
+          </div>
+          <span class="chip ok">Reliability ${p.reliabilityScore}%</span>
+        </div>
+        <div class="row" style="margin-bottom:12px;">
+          <span class="chip">Skill: ${esc(p.skillLevel)}</span>
+          <span class="chip">Rating: ★ ${p.ratingAverage} (${p.ratingsCount})</span>
+          <span class="chip">Games: ${p.gamesPlayed}</span>
+          <span class="chip">Attendance: ${p.attendancePercentage}%</span>
+        </div>
+        <div style="margin-bottom:12px;font-size:13px;">
+          <strong>Preferred Sports:</strong> ${esc(p.preferredSports)}
+        </div>
+        <div style="margin-bottom:14px;">
+          <strong style="font-size:12px;">Teammate Reviews (${reviews.length})</strong>
+          <div style="margin-top:6px;max-height:150px;overflow-y:auto;">
+            ${reviews.map(r => `<div style="padding:7px;border:1px solid var(--border);border-radius:10px;margin-bottom:6px;font-size:12px;"><strong>★ ${r.skillStars}</strong> — ${esc(r.feedback)}</div>`).join('') || '<div class="muted">No reviews yet.</div>'}
+          </div>
+        </div>
+        <div class="row" style="justify-content:flex-end;">
+          <button class="btn btn-outline btn-sm" onclick="closeModal()">Close</button>
+          <button class="btn btn-primary btn-sm" onclick="openInviteModal('${esc(p.id)}')">Invite to Match</button>
+        </div>
+      `);
+    }
+
+    function openInviteModal(playerId) {
       if (!state.user) return toast('Please sign in first', true);
-      const game = state.games.find(g => g.status === 'OPEN');
-      if (!game) return toast('Create an open match first to invite teammates', true);
+      const p = (state.radarData.players || []).find(x => x.id === playerId) || state.players.find(x => x.id === playerId);
+      if (!p) return;
+      const openMatches = state.games.filter(g => g.status === 'OPEN');
+      if (!openMatches.length) {
+        openModal(`
+          <h3>Invite ${esc(p.displayName)}</h3>
+          <div class="muted" style="margin:8px 0 14px 0;">You don't have any open matches yet. Host a match first to send a squad invitation!</div>
+          <div class="row" style="justify-content:flex-end;">
+            <button class="btn btn-outline btn-sm" onclick="closeModal()">Close</button>
+            <button class="btn btn-primary btn-sm" onclick="closeModal();switchTab('games');toggleHostForm()">Host Match</button>
+          </div>
+        `);
+        return;
+      }
+      openModal(`
+        <h3>Invite ${esc(p.displayName)} (@${esc(p.username)})</h3>
+        <div class="muted" style="margin-bottom:10px;">Select which open match to invite this player to:</div>
+        <div style="display:flex;flex-direction:column;gap:8px;margin-bottom:12px;">
+          ${openMatches.map(g => `
+            <button class="btn btn-outline" style="justify-content:space-between;width:100%;" onclick="sendInviteToGame('${esc(g.id)}','${esc(p.id)}','${esc(p.displayName)}')">
+              <span>${esc(g.title)} (${esc(g.sport)})</span>
+              <span class="muted">${esc(g.date)} ${esc(g.startTime)}</span>
+            </button>
+          `).join('')}
+        </div>
+        <div class="row" style="justify-content:flex-end;">
+          <button class="btn btn-soft btn-sm" onclick="closeModal()">Cancel</button>
+        </div>
+      `);
+    }
+
+    async function sendInviteToGame(gameId, targetUserId, name) {
+      if (!state.user) return toast('Please sign in first', true);
       try {
         await api('/api/games/invite', {
           method: 'POST',
           body: JSON.stringify({
-            gameId: game.id,
+            gameId,
             targetUserId,
             inviterName: state.user.displayName,
             inviterId: state.user.id
           })
         });
+        closeModal();
         toast(`Invitation sent to ${name}!`);
       } catch (e) { toast(e.message, true); }
     }
 
-    // BOOKING
-    async function bookSlot(slotId) {
-      if (!state.user) return toast('Please sign in first', true);
+    // BOOKING WITH GROUND DETAILS & PER-SPORT SELECTION
+    function openBookingModal(facilityId, slotId) {
+      if (!state.user) return toast('Please sign in first to book a slot', true);
+      const f = state.facilities.find(x => x.id === facilityId);
+      const s = state.slots.find(x => x.id === slotId);
+      if (!f || !s) return;
+
+      const facilitySports = (f.sports || 'Sports').split(',').map(x => x.trim()).filter(Boolean);
+      const bookedSet = new Set((s.bookedSports || '').split(',').map(x => x.trim().toLowerCase()).filter(Boolean));
+      const availableSports = facilitySports.filter(sp => !bookedSet.has(sp.toLowerCase()));
+      state.bookingDraft = { facilityId: f.id, slotId: s.id, sport: availableSports[0] || '' };
+
+      renderBookingModal(f, s, facilitySports, bookedSet);
+    }
+
+    function selectBookingSport(sport) {
+      if (!state.bookingDraft) return;
+      state.bookingDraft.sport = sport;
+      const f = state.facilities.find(x => x.id === state.bookingDraft.facilityId);
+      const s = state.slots.find(x => x.id === state.bookingDraft.slotId);
+      if (!f || !s) return;
+      const facilitySports = (f.sports || 'Sports').split(',').map(x => x.trim()).filter(Boolean);
+      const bookedSet = new Set((s.bookedSports || '').split(',').map(x => x.trim().toLowerCase()).filter(Boolean));
+      renderBookingModal(f, s, facilitySports, bookedSet);
+    }
+
+    function renderBookingModal(f, s, facilitySports, bookedSet) {
+      const selectedSport = state.bookingDraft?.sport || '';
+      openModal(`
+        <div class="between" style="margin-bottom:8px;">
+          <div>
+            <h2 style="margin:0;">${esc(f.name)}</h2>
+            <div class="muted">${esc(f.area)} • ${esc(f.address)}</div>
+          </div>
+          <span class="chip">${f.isIndoor ? 'Indoor' : 'Outdoor'} • ★ ${f.rating}</span>
+        </div>
+        <div style="font-size:13px;color:#334155;margin-bottom:8px;">${esc(f.description)}</div>
+        <div class="muted" style="margin-bottom:10px;">
+          <strong>Amenities:</strong> ${esc(f.amenities)}<br/>
+          <strong>Contact:</strong> ${esc(f.contactPhone)}
+        </div>
+        <div style="background:#f5f3ff;border:1px solid #ddd6fe;border-radius:12px;padding:10px 12px;margin-bottom:12px;">
+          <div style="font-weight:800;font-size:13px;">Selected Slot: ${esc(s.date)} • ${esc(s.startTime)} – ${esc(s.endTime)}</div>
+          <div style="font-weight:900;color:var(--primary);font-size:15px;margin-top:2px;">Total Price: ₹${Math.floor(s.pricePaise / 100)}</div>
+        </div>
+        <div style="margin-bottom:14px;">
+          <label>Select Sport for This Slot *</label>
+          <div class="row" style="margin-top:6px;">
+            ${facilitySports.map(sp => {
+              const isTaken = bookedSet.has(sp.toLowerCase());
+              const isSelected = !isTaken && selectedSport.toLowerCase() === sp.toLowerCase();
+              return `<button type="button" class="btn btn-sm ${isSelected ? 'btn-primary' : 'btn-outline'}" ${isTaken ? 'disabled' : ''} onclick="selectBookingSport('${esc(sp)}')">${esc(sp)}${isTaken ? ' (Booked)' : ''}</button>`;
+            }).join('')}
+          </div>
+          <div class="muted" style="margin-top:6px;">Each sport can be booked once per time slot; different sports can share the same time slot.</div>
+        </div>
+        <div class="row" style="justify-content:flex-end;">
+          <button class="btn btn-outline btn-sm" onclick="closeModal()">Cancel</button>
+          <button class="btn btn-emerald btn-sm" ${!selectedSport ? 'disabled' : ''} onclick="confirmBookingModal()">Confirm & Book Slot</button>
+        </div>
+      `);
+    }
+
+    async function confirmBookingModal() {
+      if (!state.user || !state.bookingDraft?.sport) return;
       try {
         const res = await api('/api/facilities/book', {
           method: 'POST',
-          body: JSON.stringify({ slotId, userId: state.user.id, userName: state.user.displayName })
+          body: JSON.stringify({
+            slotId: state.bookingDraft.slotId,
+            userId: state.user.id,
+            userName: state.user.displayName,
+            sport: state.bookingDraft.sport
+          })
         });
+        closeModal();
+        state.bookingDraft = null;
         await syncAll(true);
-        toast(`Slot booked! Ref: ${res.booking.bookingReference}`);
+        toast(`Booked ${res.booking.sport}! Ref: ${res.booking.bookingReference}`);
       } catch (e) { toast(e.message, true); }
     }
 
@@ -1281,32 +1460,75 @@
         b.title = kind === 'fac' ? item.name : item.displayName;
         b.textContent = kind === 'fac' ? '🏟️' : item.displayName.split(' ').map(w => w[0]).join('').slice(0,2);
         b.onclick = () => {
-          if (kind === 'fac') switchTab('turfs');
-          else invitePlayer(item.id, item.displayName);
+          if (kind === 'fac') selectRadarFacility(item.id);
+          else selectRadarPlayer(item.id);
         };
         canvas.appendChild(b);
       });
 
       list.innerHTML = [
         ...facs.map(f => `
-          <div class="between" style="padding:8px;border:1px solid var(--border);border-radius:10px;">
+          <div class="between" style="padding:8px;border:1px solid var(--border);border-radius:10px;cursor:pointer;" onclick="selectRadarFacility('${esc(f.id)}')">
             <div>
               <div style="font-weight:700;font-size:13px;">🏟️ ${esc(f.name)}</div>
               <div class="muted">${esc(f.sports)} • ${esc(f.area)} • ₹${Math.floor(f.pricePerHourPaise/100)}/hr</div>
             </div>
-            <button class="btn btn-primary btn-sm" onclick="switchTab('turfs')">Book</button>
+            <button class="btn btn-primary btn-sm" onclick="event.stopPropagation();switchTab('turfs')">View & Book</button>
           </div>
         `),
         ...pls.map(p => `
-          <div class="between" style="padding:8px;border:1px solid var(--border);border-radius:10px;">
+          <div class="between" style="padding:8px;border:1px solid var(--border);border-radius:10px;cursor:pointer;" onclick="selectRadarPlayer('${esc(p.id)}')">
             <div>
               <div style="font-weight:700;font-size:13px;">👤 ${esc(p.displayName)} (@${esc(p.username)})</div>
               <div class="muted">${esc(p.preferredSports)} • ${esc(p.skillLevel)} • ${p.reliabilityScore}% Reliable</div>
             </div>
-            <button class="btn btn-soft btn-sm" onclick="invitePlayer('${esc(p.id)}','${esc(p.displayName)}')">Invite</button>
+            <div class="row">
+              <button class="btn btn-outline btn-sm" onclick="event.stopPropagation();openPlayerProfile('${esc(p.id)}')">View Profile</button>
+              <button class="btn btn-soft btn-sm" onclick="event.stopPropagation();openInviteModal('${esc(p.id)}')">Invite</button>
+            </div>
           </div>
         `)
       ].join('') || '<div class="muted">No nearby results found. Tap Scan Radar to refresh.</div>';
+
+      renderRadarSelected();
+    }
+
+    function renderRadarSelected() {
+      const card = document.getElementById('radar-selected-card');
+      if (!card) return;
+      const sel = state.selectedRadarItem;
+      if (!sel) { card.classList.add('hidden'); card.innerHTML = ''; return; }
+      card.classList.remove('hidden');
+      if (sel.kind === 'fac') {
+        const f = sel.item;
+        card.innerHTML = `
+          <div class="between">
+            <div>
+              <h3 style="margin:0;">🏟️ ${esc(f.name)}</h3>
+              <div class="muted">${esc(f.address)} • ${esc(f.sports)} • ₹${Math.floor(f.pricePerHourPaise/100)}/hr</div>
+            </div>
+            <div class="row">
+              <button class="btn btn-primary btn-sm" onclick="switchTab('turfs')">View Ground & Book</button>
+              <button class="btn btn-outline btn-sm" onclick="state.selectedRadarItem=null;renderRadarSelected()">Close</button>
+            </div>
+          </div>
+        `;
+      } else {
+        const p = sel.item;
+        card.innerHTML = `
+          <div class="between">
+            <div>
+              <h3 style="margin:0;">👤 ${esc(p.displayName)} <span class="muted">(@${esc(p.username)})</span></h3>
+              <div class="muted">${esc(p.preferredSports)} • ${esc(p.skillLevel)} • Reliability ${p.reliabilityScore}% • ★ ${p.ratingAverage}</div>
+            </div>
+            <div class="row">
+              <button class="btn btn-outline btn-sm" onclick="openPlayerProfile('${esc(p.id)}')">View Profile</button>
+              <button class="btn btn-primary btn-sm" onclick="openInviteModal('${esc(p.id)}')">Invite to Match</button>
+              <button class="btn btn-soft btn-sm" onclick="state.selectedRadarItem=null;renderRadarSelected()">Close</button>
+            </div>
+          </div>
+        `;
+      }
     }
 
     function renderTurfs() {
@@ -1324,6 +1546,7 @@
 
       box.innerHTML = filtered.map(f => {
         const facSlots = state.slots.filter(s => s.facilityId === f.id && s.date === date);
+        const totalSportsCount = (f.sports || '').split(',').map(x => x.trim()).filter(Boolean).length;
         return `
           <div class="card">
             <div class="between">
@@ -1334,12 +1557,20 @@
               <div style="font-weight:900;color:var(--primary);font-size:16px;">₹${Math.floor(f.pricePerHourPaise/100)}/hr</div>
             </div>
             <div class="muted" style="margin-top:6px;">${esc(f.description)}</div>
-            <div style="margin-top:10px;font-size:12px;font-weight:700;">Available Slots (${esc(date)}):</div>
+            <div style="margin-top:10px;font-size:12px;font-weight:700;">Select a Slot (${esc(date)}):</div>
             <div class="slot-grid">
               ${facSlots.map(s => {
-                const cls = s.isBooked ? 'booked' : s.isBlocked ? 'blocked' : '';
-                const label = s.isBooked ? `${s.startTime} (Booked)` : s.isBlocked ? `${s.startTime} (Unavailable)` : `${s.startTime}–${s.endTime}`;
-                return `<button class="slot-btn ${cls}" ${(s.isBooked || s.isBlocked) ? 'disabled' : ''} onclick="bookSlot('${esc(s.id)}')">${esc(label)}</button>`;
+                const bookedArr = (s.bookedSports || '').split(',').map(x => x.trim()).filter(Boolean);
+                const fullyBooked = s.isBooked || (totalSportsCount > 0 && bookedArr.length >= totalSportsCount);
+                const cls = fullyBooked ? 'booked' : s.isBlocked ? 'blocked' : '';
+                const label = fullyBooked
+                  ? `${s.startTime} (Full)`
+                  : s.isBlocked
+                    ? `${s.startTime} (Unavailable)`
+                    : bookedArr.length > 0
+                      ? `${s.startTime} (${bookedArr.length}/${totalSportsCount} booked)`
+                      : `${s.startTime}–${s.endTime}`;
+                return `<button class="slot-btn ${cls}" ${(fullyBooked || s.isBlocked) ? 'disabled' : ''} onclick="openBookingModal('${esc(f.id)}','${esc(s.id)}')">${esc(label)}</button>`;
               }).join('') || '<div class="muted">No slots available for this date.</div>'}
             </div>
           </div>
@@ -1357,6 +1588,7 @@
           <div>
             <div class="row">
               <strong style="font-size:14px;">${esc(b.facilityName)}</strong>
+              <span class="chip">${esc(b.sport)}</span>
               <span class="chip ${b.status === 'CONFIRMED' ? 'ok' : b.status === 'CANCELLED' ? 'err' : ''}">${esc(b.status)}</span>
             </div>
             <div class="muted" style="margin-top:4px;">Ref: <strong>${esc(b.bookingReference)}</strong> • ${esc(b.date)} (${esc(b.startTime)}–${esc(b.endTime)}) • ₹${Math.floor(b.totalAmountPaise/100)}</div>
@@ -1539,7 +1771,7 @@
           ${facBookings.map(b => `
             <div class="between" style="padding:8px 0;border-bottom:1px solid var(--border);">
               <div>
-                <strong>${esc(b.facilityName)}</strong> • ${esc(b.userName)} • ${esc(b.date)} (${esc(b.startTime)})
+                <strong>${esc(b.facilityName)}</strong> (${esc(b.sport)}) • ${esc(b.userName)} • ${esc(b.date)} (${esc(b.startTime)})
                 <span class="chip">${esc(b.status)}</span>
               </div>
               <div class="row">

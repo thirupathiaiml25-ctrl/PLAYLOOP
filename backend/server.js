@@ -5,7 +5,6 @@ const mongoose = require('mongoose');
 require('dotenv').config({ path: path.resolve(__dirname, '../.env') });
 
 const { connectDB } = require('./src/config/db');
-const { seedIfEmpty } = require('./src/seed');
 const authRoutes = require('./src/routes/authRoutes');
 const facilityRoutes = require('./src/routes/facilityRoutes');
 const gameRoutes = require('./src/routes/gameRoutes');
@@ -44,7 +43,6 @@ const PORT = process.env.PORT || 5000;
 async function start() {
   try {
     await connectDB();
-    await seedIfEmpty();
     app.listen(PORT, '0.0.0.0', () => {
       console.log(`PlayLoop API server listening on http://0.0.0.0:${PORT}`);
     });

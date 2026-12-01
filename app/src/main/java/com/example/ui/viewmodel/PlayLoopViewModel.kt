@@ -931,7 +931,7 @@ class PlayLoopViewModel(application: Application) : AndroidViewModel(application
     }
 
     // Booking Execution
-    fun confirmBooking(slot: SlotEntity) {
+    fun confirmBooking(slot: SlotEntity, sport: String = "") {
         viewModelScope.launch {
             val user = currentUser.value ?: return@launch
             val result = repository.bookSlot(
@@ -940,7 +940,8 @@ class PlayLoopViewModel(application: Application) : AndroidViewModel(application
                 startTime = slot.startTime,
                 endTime = slot.endTime,
                 userId = user.id,
-                userName = user.displayName
+                userName = user.displayName,
+                sport = sport
             )
             result.fold(
                 onSuccess = { booking ->

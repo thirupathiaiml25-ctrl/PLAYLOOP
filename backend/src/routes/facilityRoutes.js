@@ -130,47 +130,68 @@ router.patch('/slots/:slotId/block', async (req, res) => {
   }
 });
 
-// POST /api/facilities/book (Atomic double-booking prevention)
+// POST /api/facilities/book (Atomic per-sport double-booking prevention)
 router.post('/book', async (req, res) => {
   try {
-    const { slotId, userId, userName = 'Player' } = req.body;
+    const { slotId, userId, userName = 'Player', sport } = req.body;
     if (!slotId || !userId) {
-      return res.status(400).json({ error: 'slotId and userId are required' });
+      return res.status(400).json({ error: 'Slot and user details are required.' });
     }
 
     const existingSlot = await Slot.findOne({ id: slotId });
     if (!existingSlot) {
-      return res.status(404).json({ error: 'Slot not found' });
-    }
-    if (existingSlot.isBooked) {
-      return res.status(409).json({ error: 'Slot already booked by another player. Double booking prevented!' });
+      return res.status(404).json({ error: 'Slot not found.' });
     }
     if (existingSlot.isBlocked) {
-      return res.status(409).json({ error: 'Slot is marked as unavailable or under maintenance by facility owner.' });
+      return res.status(409).json({ error: 'This slot is marked unavailable by the ground owner.' });
+    }
+
+    const facility = await Facility.findOne({ id: existingSlot.facilityId });
+    if (!facility) {
+      return res.status(404).json({ error: 'Sports ground not found.' });
+    }
+
+    const facilitySports = (facility.sports || 'Sports')
+      .split(',')
+      .map((s) => s.trim())
+      .filter(Boolean);
+
+    const requestedSportRaw = (sport || '').trim();
+    const chosenSport = requestedSportRaw
+      ? facilitySports.find((s) => s.toLowerCase() === requestedSportRaw.toLowerCase())
+      : facilitySports.length === 1
+        ? facilitySports[0]
+        : null;
+
+    if (!chosenSport) {
+      return res.status(400).json({ error: 'Please select a valid sport for this ground.' });
+    }
+
+    const bookedList = (existingSlot.bookedSports || '')
+      .split(',')
+      .map((s) => s.trim())
+      .filter(Boolean);
+
+    if (bookedList.some((s) => s.toLowerCase() === chosenSport.toLowerCase())) {
+      return res.status(409).json({
+        error: `${chosenSport} is already booked for ${existingSlot.startTime}–${existingSlot.endTime}. Select a different sport or time slot.`
+      });
+    }
+
+    const existingConfirmed = await Booking.findOne({
+      facilityId: facility.id,
+      date: existingSlot.date,
+      startTime: existingSlot.startTime,
+      sport: chosenSport,
+      status: 'CONFIRMED'
+    });
+    if (existingConfirmed) {
+      return res.status(409).json({
+        error: `${chosenSport} is already booked for ${existingSlot.startTime}–${existingSlot.endTime}. Select a different sport or time slot.`
+      });
     }
 
     const bookingRef = `PL-BK-${Math.floor(10000 + Math.random() * 90000)}`;
-    const lockedSlot = await Slot.findOneAndUpdate(
-      { id: slotId, isBooked: false, isBlocked: false },
-      {
-        $set: {
-          isBooked: true,
-          bookedByUserId: userId,
-          bookingReference: bookingRef
-        }
-      },
-      { new: true }
-    );
-
-    if (!lockedSlot) {
-      return res.status(409).json({ error: 'Slot was just reserved by another player.' });
-    }
-
-    const facility = await Facility.findOne({ id: lockedSlot.facilityId });
-    if (!facility) {
-      return res.status(404).json({ error: 'Facility not found' });
-    }
-
     const booking = await Booking.create({
       id: fullId('bk'),
       bookingReference: bookingRef,
@@ -178,29 +199,47 @@ router.post('/book', async (req, res) => {
       facilityName: facility.name,
       userId,
       userName,
-      sport: (facility.sports || 'Sports').split(',')[0].trim() || 'Sports',
-      date: lockedSlot.date,
-      startTime: lockedSlot.startTime,
-      endTime: lockedSlot.endTime,
-      totalAmountPaise: lockedSlot.pricePaise,
+      sport: chosenSport,
+      date: existingSlot.date,
+      startTime: existingSlot.startTime,
+      endTime: existingSlot.endTime,
+      totalAmountPaise: existingSlot.pricePaise,
       status: 'CONFIRMED',
       createdAt: Date.now()
     });
 
-    const priceInRupees = Math.floor(lockedSlot.pricePaise / 100);
+    const updatedBookedList = [...bookedList, chosenSport];
+    const allSportsBooked =
+      facilitySports.length > 0 &&
+      facilitySports.every((fs) => updatedBookedList.some((bs) => bs.toLowerCase() === fs.toLowerCase()));
+
+    const updatedSlot = await Slot.findOneAndUpdate(
+      { id: slotId },
+      {
+        $set: {
+          bookedSports: updatedBookedList.join(','),
+          isBooked: allSportsBooked,
+          bookedByUserId: userId,
+          bookingReference: bookingRef
+        }
+      },
+      { new: true }
+    );
+
+    const priceInRupees = Math.floor(existingSlot.pricePaise / 100);
     await InAppNotification.insertMany([
       {
         id: fullId('notif'),
         userId,
         title: `Booking Confirmed: ${facility.name}`,
-        message: `Ref ${bookingRef} confirmed for ${lockedSlot.date} (${lockedSlot.startTime} - ${lockedSlot.endTime}). Paid ₹${priceInRupees}.`,
+        message: `Ref ${bookingRef} (${chosenSport}) confirmed for ${existingSlot.date} (${existingSlot.startTime} - ${existingSlot.endTime}). Paid ₹${priceInRupees}.`,
         type: 'BOOKING'
       },
       {
         id: fullId('notif'),
         userId: facility.ownerId,
         title: 'New Reservation Received',
-        message: `${userName} reserved ${lockedSlot.date} (${lockedSlot.startTime} - ${lockedSlot.endTime}) at ${facility.name}. Ref: ${bookingRef}.`,
+        message: `${userName} reserved ${chosenSport} on ${existingSlot.date} (${existingSlot.startTime} - ${existingSlot.endTime}) at ${facility.name}. Ref: ${bookingRef}.`,
         type: 'BOOKING'
       }
     ]);
@@ -208,12 +247,43 @@ router.post('/book', async (req, res) => {
     res.status(201).json({
       success: true,
       booking: booking.toJSON(),
-      slot: lockedSlot.toJSON()
+      slot: updatedSlot ? updatedSlot.toJSON() : existingSlot.toJSON()
     });
   } catch (err) {
+    if (err && err.code === 11000) {
+      return res.status(409).json({
+        error: 'This sport is already booked for the selected time slot. Please choose another sport or slot.'
+      });
+    }
     res.status(500).json({ error: err.message });
   }
 });
+
+async function releaseSportFromSlot(booking) {
+  const slotId = `${booking.facilityId}_${booking.date}_${booking.startTime}`;
+  const slot = await Slot.findOne({ id: slotId });
+  if (!slot) return;
+  const remaining = (slot.bookedSports || '')
+    .split(',')
+    .map((s) => s.trim())
+    .filter((s) => s && s.toLowerCase() !== (booking.sport || '').toLowerCase());
+  const facility = await Facility.findOne({ id: booking.facilityId });
+  const facilitySports = (facility?.sports || '')
+    .split(',')
+    .map((s) => s.trim())
+    .filter(Boolean);
+  const allBooked =
+    facilitySports.length > 0 &&
+    facilitySports.every((fs) => remaining.some((bs) => bs.toLowerCase() === fs.toLowerCase()));
+
+  slot.bookedSports = remaining.join(',');
+  slot.isBooked = allBooked;
+  if (remaining.length === 0) {
+    slot.bookedByUserId = null;
+    slot.bookingReference = null;
+  }
+  await slot.save();
+}
 
 // POST /api/facilities/bookings/:bookingId/cancel
 router.post('/bookings/:bookingId/cancel', async (req, res) => {
@@ -223,20 +293,15 @@ router.post('/bookings/:bookingId/cancel', async (req, res) => {
       return res.status(404).json({ error: 'Booking not found' });
     }
 
-    const slotId = `${booking.facilityId}_${booking.date}_${booking.startTime}`;
-    await Slot.updateOne(
-      { id: slotId },
-      { $set: { isBooked: false, bookedByUserId: null, bookingReference: null } }
-    );
-
     booking.status = 'CANCELLED';
     await booking.save();
+    await releaseSportFromSlot(booking);
 
     await InAppNotification.create({
       id: fullId('notif'),
       userId: booking.userId,
       title: 'Booking Cancelled',
-      message: `Your booking Ref ${booking.bookingReference} for ${booking.facilityName} has been cancelled.`,
+      message: `Your ${booking.sport} booking Ref ${booking.bookingReference} for ${booking.facilityName} has been cancelled.`,
       type: 'BOOKING'
     });
 
@@ -255,16 +320,11 @@ router.patch('/bookings/:bookingId/status', async (req, res) => {
       return res.status(404).json({ error: 'Booking not found' });
     }
 
-    if (status === 'CANCELLED') {
-      const slotId = `${booking.facilityId}_${booking.date}_${booking.startTime}`;
-      await Slot.updateOne(
-        { id: slotId },
-        { $set: { isBooked: false, bookedByUserId: null, bookingReference: null } }
-      );
-    }
-
     booking.status = status;
     await booking.save();
+    if (status === 'CANCELLED') {
+      await releaseSportFromSlot(booking);
+    }
 
     const title =
       status === 'COMPLETED'

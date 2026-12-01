@@ -97,6 +97,7 @@ const slotSchema = new mongoose.Schema(
     pricePaise: { type: Number, required: true },
     isBooked: { type: Boolean, default: false },
     isBlocked: { type: Boolean, default: false },
+    bookedSports: { type: String, default: '' },
     bookedByUserId: { type: String, default: null },
     bookingReference: { type: String, default: null }
   },
@@ -121,6 +122,10 @@ const bookingSchema = new mongoose.Schema(
     createdAt: { type: Number, default: () => Date.now() }
   },
   baseSchemaOptions
+);
+bookingSchema.index(
+  { facilityId: 1, date: 1, startTime: 1, sport: 1 },
+  { unique: true, partialFilterExpression: { status: 'CONFIRMED' } }
 );
 
 const gameSchema = new mongoose.Schema(

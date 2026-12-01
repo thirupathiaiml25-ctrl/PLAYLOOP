@@ -51,6 +51,7 @@ function generateSlotsForFacility(facility, dates) {
         pricePaise: facility.pricePerHourPaise,
         isBooked: false,
         isBlocked: false,
+        bookedSports: '',
         bookedByUserId: null,
         bookingReference: null
       });

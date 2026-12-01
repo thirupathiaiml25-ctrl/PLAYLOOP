@@ -129,6 +129,7 @@ fun NearbyRadarScreen(
     var searchQuery by remember { mutableStateOf("") }
     var selectedSportFilter by remember { mutableStateOf("All") }
     var inviteTargetPlayer by remember { mutableStateOf<UserEntity?>(null) }
+    var viewProfilePlayer by remember { mutableStateOf<UserEntity?>(null) }
 
     // Selected item for bottom card sheet
     var selectedGroundItem by remember { mutableStateOf<RadarGroundItem?>(null) }
@@ -696,6 +697,21 @@ fun NearbyRadarScreen(
                             ) {
                                 Button(
                                     onClick = {
+                                        viewProfilePlayer = player
+                                    },
+                                    modifier = Modifier.weight(1f),
+                                    shape = RoundedCornerShape(12.dp),
+                                    colors = ButtonDefaults.buttonColors(
+                                        containerColor = CampusPrimaryTint,
+                                        contentColor = CampusPrimary
+                                    )
+                                ) {
+                                    Icon(Icons.Filled.Person, contentDescription = null, modifier = Modifier.size(16.dp))
+                                    Spacer(modifier = Modifier.width(6.dp))
+                                    Text("View Profile", fontWeight = FontWeight.Bold, fontSize = 13.sp)
+                                }
+                                Button(
+                                    onClick = {
                                         inviteTargetPlayer = player
                                     },
                                     modifier = Modifier.weight(1f),
@@ -704,19 +720,54 @@ fun NearbyRadarScreen(
                                 ) {
                                     Icon(Icons.Filled.PersonAdd, contentDescription = null, modifier = Modifier.size(16.dp))
                                     Spacer(modifier = Modifier.width(6.dp))
-                                    Text("Invite to Game", fontWeight = FontWeight.Bold, fontSize = 13.sp)
-                                }
-                                TextButton(
-                                    onClick = { selectedPlayerItem = null },
-                                    shape = RoundedCornerShape(12.dp)
-                                ) {
-                                    Text("Dismiss", color = CampusTextMuted)
+                                    Text("Invite", fontWeight = FontWeight.Bold, fontSize = 13.sp)
                                 }
                             }
                         }
                     }
                 }
             }
+        }
+
+        // Player Profile Dialog from Radar
+        if (viewProfilePlayer != null) {
+            val target = viewProfilePlayer!!
+            AlertDialog(
+                onDismissRequest = { viewProfilePlayer = null },
+                title = {
+                    Column {
+                        Text(target.displayName, fontWeight = FontWeight.Bold, fontSize = 18.sp)
+                        Text("@${target.username}", fontSize = 12.sp, color = CampusPrimary)
+                    }
+                },
+                text = {
+                    Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
+                        Text("Area: ${target.locationArea}", fontSize = 13.sp)
+                        Text("Preferred Sports: ${target.preferredSports}", fontSize = 13.sp)
+                        Text("Skill Level: ${target.skillLevel}", fontSize = 13.sp)
+                        Text("Games Played: ${target.gamesPlayed}", fontSize = 13.sp)
+                        Text("Attendance: ${target.attendancePercentage}%", fontSize = 13.sp)
+                        Text("Rating: ★ ${target.ratingAverage} (${target.ratingsCount} reviews)", fontSize = 13.sp)
+                        Text("Reliability Score: ${target.reliabilityScore}%", fontWeight = FontWeight.Bold, color = PlayGreen, fontSize = 14.sp)
+                    }
+                },
+                confirmButton = {
+                    Button(
+                        onClick = {
+                            viewProfilePlayer = null
+                            inviteTargetPlayer = target
+                        },
+                        colors = ButtonDefaults.buttonColors(containerColor = CampusPrimary)
+                    ) {
+                        Text("Invite to Match", fontWeight = FontWeight.Bold)
+                    }
+                },
+                dismissButton = {
+                    TextButton(onClick = { viewProfilePlayer = null }) {
+                        Text("Close")
+                    }
+                }
+            )
         }
 
         // Game Selection Dialog for Inviting Nearby Player

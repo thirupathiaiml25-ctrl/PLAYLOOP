@@ -353,9 +353,20 @@ fun FacilityDetailScreen(
         }
     }
 
-    // Atomic Booking Confirmation Dialog
+    // Atomic Per-Sport Booking Confirmation Dialog
     if (showConfirmDialog && selectedSlot != null) {
         val slot = selectedSlot!!
+        val facilitySports = remember(fac.sports) {
+            fac.sports.split(",").map { it.trim() }.filter { it.isNotEmpty() }.ifEmpty { listOf("Sports") }
+        }
+        val bookedSportsSet = remember(slot.bookedSports) {
+            slot.bookedSports.split(",").map { it.trim().lowercase() }.filter { it.isNotEmpty() }.toSet()
+        }
+        val availableSports = facilitySports.filter { it.lowercase() !in bookedSportsSet }
+        var chosenSport by remember(slot.id, slot.bookedSports) {
+            mutableStateOf(availableSports.firstOrNull() ?: "")
+        }
+
         AlertDialog(
             onDismissRequest = { showConfirmDialog = false },
             title = {
@@ -363,24 +374,50 @@ fun FacilityDetailScreen(
             },
             text = {
                 Column {
-                    Text("Facility: ${fac.name}", fontWeight = FontWeight.SemiBold)
-                    Text("Date: ${slot.date}")
-                    Text("Time: ${slot.startTime} to ${slot.endTime}")
-                    Text("Total Price: ₹${slot.pricePaise / 100}")
-                    Spacer(modifier = Modifier.height(8.dp))
-                    Text(
-                        "Double-booking prevention: Slot availability will be atomically checked and locked upon confirmation.",
-                        fontSize = 12.sp,
-                        color = MaterialTheme.colorScheme.onSurfaceVariant
-                    )
+                    Text(fac.name, fontWeight = FontWeight.Bold, fontSize = 15.sp)
+                    Text("${fac.area} • ${fac.address}", fontSize = 12.sp, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                    Text("Contact: ${fac.contactPhone}", fontSize = 12.sp, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                    Spacer(modifier = Modifier.height(6.dp))
+                    Text(fac.description, fontSize = 12.sp, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                    Spacer(modifier = Modifier.height(10.dp))
+                    Text("Date: ${slot.date} • ${slot.startTime} to ${slot.endTime}", fontWeight = FontWeight.SemiBold, fontSize = 13.sp)
+                    Text("Total Price: ₹${slot.pricePaise / 100}", fontWeight = FontWeight.SemiBold, fontSize = 13.sp)
+                    Spacer(modifier = Modifier.height(10.dp))
+                    Text("Select Sport for this Slot:", fontWeight = FontWeight.Bold, fontSize = 13.sp)
+                    Spacer(modifier = Modifier.height(6.dp))
+                    Row(
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .horizontalScroll(rememberScrollState()),
+                        horizontalArrangement = Arrangement.spacedBy(8.dp)
+                    ) {
+                        facilitySports.forEach { sportName ->
+                            val alreadyBooked = sportName.lowercase() in bookedSportsSet
+                            FilterChip(
+                                selected = chosenSport.equals(sportName, ignoreCase = true) && !alreadyBooked,
+                                onClick = { if (!alreadyBooked) chosenSport = sportName },
+                                enabled = !alreadyBooked,
+                                label = {
+                                    Text(if (alreadyBooked) "$sportName (Booked)" else sportName, fontSize = 12.sp)
+                                },
+                                colors = FilterChipDefaults.filterChipColors(
+                                    selectedContainerColor = PlayNavy,
+                                    selectedLabelColor = Color.White
+                                )
+                            )
+                        }
+                    }
                 }
             },
             confirmButton = {
                 Button(
                     onClick = {
-                        showConfirmDialog = false
-                        viewModel.confirmBooking(slot)
+                        if (chosenSport.isNotBlank()) {
+                            showConfirmDialog = false
+                            viewModel.confirmBooking(slot, chosenSport)
+                        }
                     },
+                    enabled = chosenSport.isNotBlank(),
                     colors = ButtonDefaults.buttonColors(containerColor = PlayGreen),
                     modifier = Modifier.testTag("dialog_confirm_button")
                 ) {

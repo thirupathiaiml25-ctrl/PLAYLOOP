@@ -376,17 +376,7 @@ class PlayLoopRepository(
             ?: return@withContext Result.failure(Exception("Booking not found"))
 
         if (newStatus == "CANCELLED") {
-            val slotId = "${booking.facilityId}_${booking.date}_${booking.startTime}"
-            val slot = slotDao.getSlotById(slotId)
-            if (slot != null) {
-                slotDao.updateSlot(
-                    slot.copy(
-                        isBooked = false,
-                        bookedByUserId = null,
-                        bookingReference = null
-                    )
-                )
-            }
+            releaseSportFromSlotLocal(booking)
         }
 
         bookingDao.updateBooking(booking.copy(status = newStatus))
@@ -430,19 +420,22 @@ class PlayLoopRepository(
             .onFailure { Log.w("PlayLoopRepo", "Remote toggleSlotBlock skipped: ${it.message}") }
     }
 
-    // Atomic Booking with concurrency check to prevent double bookings
+    // Atomic Booking with per-sport concurrency check to prevent duplicate bookings for the same sport
     suspend fun bookSlot(
         facilityId: String,
         date: String,
         startTime: String,
         endTime: String,
         userId: String,
-        userName: String
+        userName: String,
+        sport: String = ""
     ): Result<BookingEntity> = withContext(Dispatchers.IO) {
         val slotId = "${facilityId}_${date}_${startTime}"
 
         try {
-            val res = mongoApi.bookSlot(BookSlotRequest(slotId = slotId, userId = userId, userName = userName))
+            val res = mongoApi.bookSlot(
+                BookSlotRequest(slotId = slotId, userId = userId, userName = userName, sport = sport)
+            )
             if (res.isSuccessful) {
                 val body = res.body()
                 if (body?.booking != null) {
@@ -462,22 +455,31 @@ class PlayLoopRepository(
         val slot = slotDao.getSlotById(slotId)
             ?: return@withContext Result.failure(Exception("Slot not found for $date at $startTime"))
 
-        if (slot.isBooked) {
-            return@withContext Result.failure(Exception("Slot already booked by another player. Double booking prevented!"))
-        }
         if (slot.isBlocked) {
-            return@withContext Result.failure(Exception("Slot is marked as unavailable or under maintenance by facility owner."))
+            return@withContext Result.failure(Exception("Slot is marked as unavailable by facility owner."))
         }
 
         val facility = facilityDao.getFacilitySync(facilityId)
             ?: return@withContext Result.failure(Exception("Facility not found"))
 
+        val facilitySports = facility.sports.split(",").map { it.trim() }.filter { it.isNotEmpty() }
+        val chosenSport = sport.trim().ifBlank { facilitySports.firstOrNull() ?: "Sports" }
+        val bookedSportsList = slot.bookedSports.split(",").map { it.trim() }.filter { it.isNotEmpty() }
+
+        if (bookedSportsList.any { it.equals(chosenSport, ignoreCase = true) }) {
+            return@withContext Result.failure(Exception("$chosenSport is already booked for this slot. Select a different sport."))
+        }
+
         val bookingRef = "PL-BK-${Random.nextInt(10000, 99999)}"
         val bookingId = "bk_${UUID.randomUUID()}"
+        val updatedBooked = bookedSportsList + chosenSport
+        val allSportsBooked = facilitySports.isNotEmpty() &&
+            facilitySports.all { fs -> updatedBooked.any { bs -> bs.equals(fs, ignoreCase = true) } }
 
         slotDao.updateSlot(
             slot.copy(
-                isBooked = true,
+                bookedSports = updatedBooked.joinToString(","),
+                isBooked = allSportsBooked,
                 bookedByUserId = userId,
                 bookingReference = bookingRef
             )
@@ -490,7 +492,7 @@ class PlayLoopRepository(
             facilityName = facility.name,
             userId = userId,
             userName = userName,
-            sport = facility.sports.split(",").firstOrNull() ?: "Sports",
+            sport = chosenSport,
             date = date,
             startTime = startTime,
             endTime = endTime,
@@ -523,6 +525,27 @@ class PlayLoopRepository(
         Result.success(booking)
     }
 
+    private suspend fun releaseSportFromSlotLocal(booking: BookingEntity) {
+        val slotId = "${booking.facilityId}_${booking.date}_${booking.startTime}"
+        val slot = slotDao.getSlotById(slotId) ?: return
+        val remaining = slot.bookedSports
+            .split(",")
+            .map { it.trim() }
+            .filter { it.isNotEmpty() && !it.equals(booking.sport, ignoreCase = true) }
+        val facility = facilityDao.getFacilitySync(booking.facilityId)
+        val facilitySports = facility?.sports.orEmpty().split(",").map { it.trim() }.filter { it.isNotEmpty() }
+        val allBooked = facilitySports.isNotEmpty() &&
+            facilitySports.all { fs -> remaining.any { bs -> bs.equals(fs, ignoreCase = true) } }
+        slotDao.updateSlot(
+            slot.copy(
+                bookedSports = remaining.joinToString(","),
+                isBooked = allBooked,
+                bookedByUserId = if (remaining.isEmpty()) null else slot.bookedByUserId,
+                bookingReference = if (remaining.isEmpty()) null else slot.bookingReference
+            )
+        )
+    }
+
     // Cancel Booking
     suspend fun cancelBooking(bookingId: String, requestedByUserId: String): Result<Unit> = withContext(Dispatchers.IO) {
         runCatching {
@@ -536,18 +559,7 @@ class PlayLoopRepository(
         val booking = bookingDao.getBookingById(bookingId)
             ?: return@withContext Result.failure(Exception("Booking not found"))
 
-        val slotId = "${booking.facilityId}_${booking.date}_${booking.startTime}"
-        val slot = slotDao.getSlotById(slotId)
-
-        if (slot != null) {
-            slotDao.updateSlot(
-                slot.copy(
-                    isBooked = false,
-                    bookedByUserId = null,
-                    bookingReference = null
-                )
-            )
-        }
+        releaseSportFromSlotLocal(booking)
 
         bookingDao.updateBooking(booking.copy(status = "CANCELLED"))
 

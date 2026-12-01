@@ -63,6 +63,7 @@ data class SlotEntity(
     val pricePaise: Long,
     val isBooked: Boolean = false,
     val isBlocked: Boolean = false,
+    val bookedSports: String = "",
     val bookedByUserId: String? = null,
     val bookingReference: String? = null
 )

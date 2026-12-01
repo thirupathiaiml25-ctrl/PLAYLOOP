@@ -123,7 +123,8 @@ data class MongoSlotResponse(
 data class BookSlotRequest(
     val slotId: String,
     val userId: String,
-    val userName: String = "Player"
+    val userName: String = "Player",
+    val sport: String = ""
 )
 
 data class MongoBookSlotResponse(
