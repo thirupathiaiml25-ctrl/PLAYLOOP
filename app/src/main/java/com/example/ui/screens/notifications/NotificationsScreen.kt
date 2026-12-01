@@ -1,0 +1,619 @@
+package com.example.ui.screens.notifications
+
+import androidx.compose.foundation.BorderStroke
+import androidx.compose.foundation.background
+import androidx.compose.foundation.clickable
+import androidx.compose.foundation.horizontalScroll
+import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.lazy.LazyColumn
+import androidx.compose.foundation.lazy.items
+import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.shape.CircleShape
+import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.automirrored.filled.Chat
+import androidx.compose.material.icons.filled.Check
+import androidx.compose.material.icons.filled.CheckCircle
+import androidx.compose.material.icons.filled.Close
+import androidx.compose.material.icons.filled.ConfirmationNumber
+import androidx.compose.material.icons.filled.DoneAll
+import androidx.compose.material.icons.filled.Groups
+import androidx.compose.material.icons.filled.NotificationsActive
+import androidx.compose.material.icons.filled.Payments
+import androidx.compose.material.icons.filled.PersonAdd
+import androidx.compose.material.icons.filled.Star
+import androidx.compose.material3.Button
+import androidx.compose.material3.ButtonDefaults
+import androidx.compose.material3.Card
+import androidx.compose.material3.CardDefaults
+import androidx.compose.material3.Icon
+import androidx.compose.material3.OutlinedButton
+import androidx.compose.material3.Surface
+import androidx.compose.material3.Text
+import androidx.compose.material3.TextButton
+import androidx.compose.runtime.Composable
+import androidx.compose.runtime.collectAsState
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.setValue
+import androidx.compose.ui.Alignment
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.clip
+import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.platform.testTag
+import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.style.TextAlign
+import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.sp
+import com.example.data.model.InAppNotificationEntity
+import com.example.ui.navigation.Screen
+import com.example.ui.theme.CampusBackground
+import com.example.ui.theme.CampusBorder
+import com.example.ui.theme.CampusInk
+import com.example.ui.theme.CampusPrimary
+import com.example.ui.theme.CampusPrimaryTint
+import com.example.ui.theme.CampusSurfaceLavender
+import com.example.ui.theme.CampusTextMuted
+import com.example.ui.theme.PlayGreenDark
+import com.example.ui.viewmodel.PlayLoopViewModel
+import java.text.SimpleDateFormat
+import java.util.Date
+import java.util.Locale
+
+@Composable
+fun NotificationsScreen(
+    viewModel: PlayLoopViewModel,
+    modifier: Modifier = Modifier
+) {
+    val notifications by viewModel.notifications.collectAsState()
+    val unreadCount by viewModel.unreadNotificationsCount.collectAsState()
+    val currentUser by viewModel.currentUser.collectAsState()
+    var selectedFilter by remember { mutableStateOf("ALL") }
+
+    val filteredList = remember(notifications, selectedFilter) {
+        when (selectedFilter) {
+            "UNREAD" -> notifications.filter { !it.isRead }
+            "REQUESTS" -> notifications.filter { it.type in listOf("JOIN_REQUEST", "INVITATION", "APPROVAL", "DECLINE") }
+            "BOOKING" -> notifications.filter { it.type == "BOOKING" }
+            "PAYMENTS" -> notifications.filter { it.type in listOf("PAYMENT", "RATING_REMINDER") }
+            else -> notifications
+        }
+    }
+
+    // Group notifications into CampusX sections
+    val groupedSections = remember(filteredList) {
+        val order = listOf("Team Requests & Invites", "Turf Bookings", "Cost Splits & Ratings", "System Updates")
+        val map = filteredList.groupBy { notif ->
+            when (notif.type) {
+                "JOIN_REQUEST", "INVITATION", "APPROVAL", "DECLINE" -> "Team Requests & Invites"
+                "BOOKING" -> "Turf Bookings"
+                "PAYMENT", "RATING_REMINDER" -> "Cost Splits & Ratings"
+                else -> "System Updates"
+            }
+        }
+        order.mapNotNull { title ->
+            val items = map[title]
+            if (items.isNullOrEmpty()) null else title to items
+        }
+    }
+
+    Column(
+        modifier = modifier
+            .fillMaxSize()
+            .background(CampusBackground)
+            .padding(horizontal = 16.dp)
+            .testTag("notifications_screen")
+    ) {
+        Spacer(modifier = Modifier.height(14.dp))
+
+        // CampusX Header Row
+        Row(
+            modifier = Modifier.fillMaxWidth(),
+            verticalAlignment = Alignment.CenterVertically,
+            horizontalArrangement = Arrangement.SpaceBetween
+        ) {
+            Column {
+                Text(
+                    text = "Notifications",
+                    fontWeight = FontWeight.Black,
+                    fontSize = 22.sp,
+                    color = CampusInk
+                )
+                Text(
+                    text = if (unreadCount > 0) "$unreadCount unread updates & requests" else "You're all caught up!",
+                    fontSize = 12.sp,
+                    color = if (unreadCount > 0) CampusPrimary else CampusTextMuted,
+                    fontWeight = if (unreadCount > 0) FontWeight.SemiBold else FontWeight.Normal
+                )
+            }
+
+            if (unreadCount > 0) {
+                Surface(
+                    shape = RoundedCornerShape(10.dp),
+                    color = CampusPrimaryTint,
+                    modifier = Modifier
+                        .clickable { viewModel.markAllNotificationsAsRead() }
+                        .testTag("mark_all_read_button")
+                ) {
+                    Row(
+                        modifier = Modifier.padding(horizontal = 10.dp, vertical = 6.dp),
+                        verticalAlignment = Alignment.CenterVertically
+                    ) {
+                        Icon(
+                            Icons.Filled.DoneAll,
+                            contentDescription = null,
+                            modifier = Modifier.size(15.dp),
+                            tint = CampusPrimary
+                        )
+                        Spacer(modifier = Modifier.width(4.dp))
+                        Text(
+                            "Mark all read",
+                            color = CampusPrimary,
+                            fontWeight = FontWeight.Bold,
+                            fontSize = 12.sp
+                        )
+                    }
+                }
+            }
+        }
+
+        Spacer(modifier = Modifier.height(12.dp))
+
+        // CampusX Pill Filter Chips
+        val filters = listOf(
+            "ALL" to "All",
+            "UNREAD" to "Unread",
+            "REQUESTS" to "Requests",
+            "BOOKING" to "Bookings",
+            "PAYMENTS" to "Splits & Ratings"
+        )
+        Row(
+            modifier = Modifier
+                .fillMaxWidth()
+                .horizontalScroll(rememberScrollState()),
+            horizontalArrangement = Arrangement.spacedBy(8.dp)
+        ) {
+            filters.forEach { (key, label) ->
+                val isSelected = selectedFilter == key
+                Surface(
+                    shape = RoundedCornerShape(20.dp),
+                    color = if (isSelected) CampusPrimary else Color.White,
+                    border = BorderStroke(1.dp, if (isSelected) CampusPrimary else CampusBorder),
+                    modifier = Modifier
+                        .clickable { selectedFilter = key }
+                        .testTag("filter_chip_$key")
+                ) {
+                    Text(
+                        text = label,
+                        fontSize = 12.sp,
+                        fontWeight = if (isSelected) FontWeight.Bold else FontWeight.Medium,
+                        color = if (isSelected) Color.White else CampusInk,
+                        modifier = Modifier.padding(horizontal = 14.dp, vertical = 7.dp)
+                    )
+                }
+            }
+        }
+
+        Spacer(modifier = Modifier.height(14.dp))
+
+        if (filteredList.isEmpty()) {
+            Box(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .weight(1f),
+                contentAlignment = Alignment.Center
+            ) {
+                Column(horizontalAlignment = Alignment.CenterHorizontally) {
+                    Box(
+                        modifier = Modifier
+                            .size(68.dp)
+                            .clip(CircleShape)
+                            .background(CampusPrimaryTint),
+                        contentAlignment = Alignment.Center
+                    ) {
+                        Icon(
+                            Icons.Filled.NotificationsActive,
+                            contentDescription = null,
+                            tint = CampusPrimary,
+                            modifier = Modifier.size(32.dp)
+                        )
+                    }
+                    Spacer(modifier = Modifier.height(12.dp))
+                    Text(
+                        text = "No notifications here yet",
+                        fontWeight = FontWeight.Bold,
+                        fontSize = 16.sp,
+                        color = CampusInk
+                    )
+                    Spacer(modifier = Modifier.height(4.dp))
+                    Text(
+                        text = "Squad join requests, team invites, turf bookings, and cost split updates appear here.",
+                        fontSize = 13.sp,
+                        color = CampusTextMuted,
+                        modifier = Modifier.padding(horizontal = 32.dp),
+                        textAlign = TextAlign.Center
+                    )
+                }
+            }
+        } else {
+            LazyColumn(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .weight(1f),
+                verticalArrangement = Arrangement.spacedBy(10.dp)
+            ) {
+                groupedSections.forEach { (sectionTitle, sectionItems) ->
+                    item(key = "header_$sectionTitle") {
+                        Row(
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .padding(top = 4.dp, bottom = 2.dp),
+                            horizontalArrangement = Arrangement.SpaceBetween,
+                            verticalAlignment = Alignment.CenterVertically
+                        ) {
+                            Text(
+                                text = sectionTitle.uppercase(),
+                                fontSize = 11.sp,
+                                fontWeight = FontWeight.ExtraBold,
+                                color = CampusTextMuted,
+                                letterSpacing = 0.8.sp
+                            )
+                            Text(
+                                text = "${sectionItems.size}",
+                                fontSize = 11.sp,
+                                fontWeight = FontWeight.Bold,
+                                color = CampusPrimary
+                            )
+                        }
+                    }
+
+                    items(sectionItems, key = { it.id }) { notif ->
+                        CampusXNotificationCard(
+                            notification = notif,
+                            onCardClick = {
+                                viewModel.markNotificationAsRead(notif.id)
+                                when (notif.type) {
+                                    "BOOKING" -> {
+                                        if (currentUser?.role == "OWNER") {
+                                            viewModel.navigateTo(Screen.OwnerDashboard)
+                                        } else {
+                                            viewModel.navigateTo(Screen.MyBookings)
+                                        }
+                                    }
+                                    "JOIN_REQUEST", "INVITATION", "APPROVAL", "DECLINE", "PAYMENT" -> {
+                                        if (!notif.referenceId.isNullOrBlank()) {
+                                            viewModel.selectGame(notif.referenceId)
+                                        } else {
+                                            viewModel.navigateTo(Screen.FindGames)
+                                        }
+                                    }
+                                    "RATING_REMINDER" -> {
+                                        if (!notif.referenceId.isNullOrBlank()) {
+                                            viewModel.selectGame(notif.referenceId)
+                                        } else {
+                                            viewModel.navigateTo(Screen.PlayerProfile)
+                                        }
+                                    }
+                                    else -> {
+                                        if (!notif.referenceId.isNullOrBlank()) {
+                                            viewModel.selectGame(notif.referenceId)
+                                        }
+                                    }
+                                }
+                            },
+                            onAccept = {
+                                val gameId = notif.referenceId ?: return@CampusXNotificationCard
+                                if (notif.type == "JOIN_REQUEST" && !notif.senderId.isNullOrBlank()) {
+                                    viewModel.respondToJoinRequestFromNotification(
+                                        notificationId = notif.id,
+                                        gameId = gameId,
+                                        memberUserId = notif.senderId,
+                                        accept = true
+                                    )
+                                } else if (notif.type == "INVITATION") {
+                                    viewModel.respondToInvitation(notif.id, gameId, true)
+                                }
+                            },
+                            onDecline = {
+                                val gameId = notif.referenceId ?: return@CampusXNotificationCard
+                                if (notif.type == "JOIN_REQUEST" && !notif.senderId.isNullOrBlank()) {
+                                    viewModel.respondToJoinRequestFromNotification(
+                                        notificationId = notif.id,
+                                        gameId = gameId,
+                                        memberUserId = notif.senderId,
+                                        accept = false
+                                    )
+                                } else if (notif.type == "INVITATION") {
+                                    viewModel.respondToInvitation(notif.id, gameId, false)
+                                }
+                            },
+                            onOpenTeamChat = {
+                                val gameId = notif.referenceId
+                                if (!gameId.isNullOrBlank()) {
+                                    viewModel.markNotificationAsRead(notif.id)
+                                    viewModel.openGameChat(gameId)
+                                }
+                            }
+                        )
+                    }
+                }
+                item {
+                    Spacer(modifier = Modifier.height(16.dp))
+                }
+            }
+        }
+    }
+}
+
+@Composable
+fun CampusXNotificationCard(
+    notification: InAppNotificationEntity,
+    onCardClick: () -> Unit,
+    onAccept: () -> Unit,
+    onDecline: () -> Unit,
+    onOpenTeamChat: () -> Unit
+) {
+    val isActionableRequest = (notification.type == "JOIN_REQUEST" && !notification.senderId.isNullOrBlank() && !notification.referenceId.isNullOrBlank()) ||
+        (notification.type == "INVITATION" && !notification.referenceId.isNullOrBlank())
+
+    val (icon, iconColor, bgColor) = when (notification.type) {
+        "JOIN_REQUEST", "INVITATION" -> Triple(Icons.Filled.PersonAdd, CampusPrimary, CampusPrimaryTint)
+        "APPROVAL" -> Triple(Icons.Filled.CheckCircle, Color(0xFF16A34A), Color(0xFFDCFCE7))
+        "DECLINE" -> Triple(Icons.Filled.Close, Color(0xFFEF4444), Color(0xFFFEE2E2))
+        "BOOKING" -> Triple(Icons.Filled.ConfirmationNumber, Color(0xFF059669), Color(0xFFD1FAE5))
+        "PAYMENT" -> Triple(Icons.Filled.Payments, Color(0xFF0EA5E9), Color(0xFFE0F2FE))
+        "RATING_REMINDER" -> Triple(Icons.Filled.Star, Color(0xFFF59E0B), Color(0xFFFEF3C7))
+        else -> Triple(Icons.Filled.Groups, CampusPrimary, CampusSurfaceLavender)
+    }
+
+    val timeFormatted = remember(notification.createdAt) {
+        val diffMins = (System.currentTimeMillis() - notification.createdAt) / 60000L
+        when {
+            diffMins < 1 -> "Just now"
+            diffMins < 60 -> "${diffMins}m ago"
+            diffMins < 1440 -> "${diffMins / 60}h ago"
+            else -> SimpleDateFormat("dd MMM", Locale.getDefault()).format(Date(notification.createdAt))
+        }
+    }
+
+    Card(
+        colors = CardDefaults.cardColors(
+            containerColor = if (!notification.isRead) CampusSurfaceLavender else Color.White
+        ),
+        border = BorderStroke(
+            width = if (!notification.isRead) 1.2.dp else 1.dp,
+            color = if (!notification.isRead) CampusPrimary.copy(alpha = 0.35f) else CampusBorder
+        ),
+        elevation = CardDefaults.cardElevation(defaultElevation = if (!notification.isRead) 2.dp else 0.dp),
+        shape = RoundedCornerShape(16.dp),
+        modifier = Modifier
+            .fillMaxWidth()
+            .clickable { onCardClick() }
+            .testTag("notification_card_${notification.id}")
+    ) {
+        Column(modifier = Modifier.padding(14.dp)) {
+            Row(
+                modifier = Modifier.fillMaxWidth(),
+                verticalAlignment = Alignment.Top
+            ) {
+                // CampusX Avatar / Icon Container with unread dot
+                Box(modifier = Modifier.size(46.dp)) {
+                    if (!notification.senderName.isNullOrBlank() &&
+                        notification.type in listOf("JOIN_REQUEST", "INVITATION", "APPROVAL")
+                    ) {
+                        Box(
+                            modifier = Modifier
+                                .size(44.dp)
+                                .clip(CircleShape)
+                                .background(CampusPrimaryTint),
+                            contentAlignment = Alignment.Center
+                        ) {
+                            Text(
+                                text = notification.senderName.take(2).uppercase(),
+                                color = CampusPrimary,
+                                fontWeight = FontWeight.ExtraBold,
+                                fontSize = 15.sp
+                            )
+                        }
+                    } else {
+                        Box(
+                            modifier = Modifier
+                                .size(44.dp)
+                                .clip(RoundedCornerShape(12.dp))
+                                .background(bgColor),
+                            contentAlignment = Alignment.Center
+                        ) {
+                            Icon(
+                                imageVector = icon,
+                                contentDescription = null,
+                                tint = iconColor,
+                                modifier = Modifier.size(22.dp)
+                            )
+                        }
+                    }
+
+                    if (!notification.isRead) {
+                        Box(
+                            modifier = Modifier
+                                .align(Alignment.TopEnd)
+                                .size(11.dp)
+                                .clip(CircleShape)
+                                .background(CampusPrimary)
+                        )
+                    }
+                }
+
+                Spacer(modifier = Modifier.width(12.dp))
+
+                Column(modifier = Modifier.weight(1f)) {
+                    Row(
+                        modifier = Modifier.fillMaxWidth(),
+                        horizontalArrangement = Arrangement.SpaceBetween,
+                        verticalAlignment = Alignment.CenterVertically
+                    ) {
+                        Text(
+                            text = notification.title,
+                            fontWeight = if (!notification.isRead) FontWeight.Bold else FontWeight.SemiBold,
+                            fontSize = 14.sp,
+                            color = CampusInk,
+                            modifier = Modifier.weight(1f)
+                        )
+                        Spacer(modifier = Modifier.width(6.dp))
+                        Text(
+                            text = timeFormatted,
+                            fontSize = 11.sp,
+                            color = CampusTextMuted
+                        )
+                    }
+
+                    Spacer(modifier = Modifier.height(4.dp))
+
+                    Text(
+                        text = notification.message,
+                        fontSize = 12.5.sp,
+                        color = CampusTextMuted,
+                        lineHeight = 18.sp
+                    )
+                }
+            }
+
+            // CampusX Friend-Request-Style Action Bar for Team Approvals & Invites
+            if (isActionableRequest) {
+                Spacer(modifier = Modifier.height(10.dp))
+                when (notification.requestStatus) {
+                    "PENDING" -> {
+                        Row(
+                            modifier = Modifier.fillMaxWidth(),
+                            horizontalArrangement = Arrangement.spacedBy(8.dp)
+                        ) {
+                            Button(
+                                onClick = onAccept,
+                                colors = ButtonDefaults.buttonColors(containerColor = CampusPrimary),
+                                shape = RoundedCornerShape(10.dp),
+                                modifier = Modifier
+                                    .weight(1f)
+                                    .height(38.dp)
+                                    .testTag("notif_accept_${notification.id}")
+                            ) {
+                                Icon(Icons.Filled.Check, contentDescription = null, modifier = Modifier.size(15.dp))
+                                Spacer(modifier = Modifier.width(4.dp))
+                                Text(
+                                    text = if (notification.type == "INVITATION") "Accept & Join" else "Accept",
+                                    fontWeight = FontWeight.Bold,
+                                    fontSize = 12.sp
+                                )
+                            }
+                            OutlinedButton(
+                                onClick = onDecline,
+                                shape = RoundedCornerShape(10.dp),
+                                border = BorderStroke(1.dp, CampusBorder),
+                                modifier = Modifier
+                                    .weight(1f)
+                                    .height(38.dp)
+                                    .testTag("notif_decline_${notification.id}")
+                            ) {
+                                Text(
+                                    text = "Decline",
+                                    color = CampusTextMuted,
+                                    fontWeight = FontWeight.SemiBold,
+                                    fontSize = 12.sp
+                                )
+                            }
+                        }
+                    }
+                    "ACCEPTED" -> {
+                        Row(
+                            modifier = Modifier.fillMaxWidth(),
+                            horizontalArrangement = Arrangement.SpaceBetween,
+                            verticalAlignment = Alignment.CenterVertically
+                        ) {
+                            Surface(
+                                color = Color(0xFFDCFCE7),
+                                shape = RoundedCornerShape(8.dp)
+                            ) {
+                                Text(
+                                    text = "✓ Accepted • Added to Squad",
+                                    color = PlayGreenDark,
+                                    fontSize = 11.sp,
+                                    fontWeight = FontWeight.Bold,
+                                    modifier = Modifier.padding(horizontal = 10.dp, vertical = 5.dp)
+                                )
+                            }
+                            TextButton(onClick = onOpenTeamChat) {
+                                Icon(
+                                    Icons.AutoMirrored.Filled.Chat,
+                                    contentDescription = null,
+                                    tint = CampusPrimary,
+                                    modifier = Modifier.size(15.dp)
+                                )
+                                Spacer(modifier = Modifier.width(4.dp))
+                                Text(
+                                    text = "Team Chat",
+                                    color = CampusPrimary,
+                                    fontWeight = FontWeight.Bold,
+                                    fontSize = 12.sp
+                                )
+                            }
+                        }
+                    }
+                    "DECLINED" -> {
+                        Surface(
+                            color = Color(0xFFF1F5F9),
+                            shape = RoundedCornerShape(8.dp)
+                        ) {
+                            Text(
+                                text = "Request Declined",
+                                color = CampusTextMuted,
+                                fontSize = 11.sp,
+                                fontWeight = FontWeight.Medium,
+                                modifier = Modifier.padding(horizontal = 10.dp, vertical = 4.dp)
+                            )
+                        }
+                    }
+                }
+            } else if (notification.type == "APPROVAL" && !notification.referenceId.isNullOrBlank()) {
+                Spacer(modifier = Modifier.height(8.dp))
+                Row(
+                    modifier = Modifier.fillMaxWidth(),
+                    horizontalArrangement = Arrangement.End
+                ) {
+                    Surface(
+                        color = CampusPrimaryTint,
+                        shape = RoundedCornerShape(10.dp),
+                        modifier = Modifier.clickable { onOpenTeamChat() }
+                    ) {
+                        Row(
+                            modifier = Modifier.padding(horizontal = 12.dp, vertical = 6.dp),
+                            verticalAlignment = Alignment.CenterVertically
+                        ) {
+                            Icon(
+                                Icons.AutoMirrored.Filled.Chat,
+                                contentDescription = null,
+                                tint = CampusPrimary,
+                                modifier = Modifier.size(14.dp)
+                            )
+                            Spacer(modifier = Modifier.width(5.dp))
+                            Text(
+                                text = "Open Team Chat",
+                                color = CampusPrimary,
+                                fontSize = 12.sp,
+                                fontWeight = FontWeight.Bold
+                            )
+                        }
+                    }
+                }
+            }
+        }
+    }
+}

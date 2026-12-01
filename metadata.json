@@ -1,0 +1,6 @@
+{
+  "name": "PlayLoop",
+  "description": "Community sports facility booking, slot reservations, game creation, teammate matching and cost sharing.",
+  "requestFramePermissions": [],
+  "majorCapabilities": ["MAJOR_CAPABILITY_SERVER_SIDE_GEMINI_API"]
+}
