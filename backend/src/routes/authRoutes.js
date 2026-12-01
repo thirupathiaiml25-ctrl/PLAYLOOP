@@ -1,8 +1,10 @@
 const express = require('express');
+const crypto = require('crypto');
 const { User, Game, InAppNotification } = require('../models/schemas');
 const { shortId, fullId, sanitizeUser } = require('../utils/helpers');
 
 const router = express.Router();
+const pendingOtps = new Map(); // email -> { code, expiresAt }
 
 // GET /api/auth/check-username/:username
 router.get('/check-username/:username', async (req, res) => {
@@ -200,6 +202,108 @@ router.put('/users/:userId', async (req, res) => {
       }
     }
     await user.save();
+    res.json({ success: true, user: sanitizeUser(user) });
+  } catch (err) {
+    res.status(500).json({ error: err.message });
+  }
+});
+
+// POST /api/auth/send-otp
+router.post('/send-otp', async (req, res) => {
+  try {
+    const email = (req.body.email || '').trim().toLowerCase();
+    const recipientName = (req.body.name || 'PlayLoop Athlete').trim();
+    if (!email || !email.includes('@') || !email.includes('.')) {
+      return res.status(400).json({ error: 'Please enter a valid email address' });
+    }
+
+    const apiKey = (process.env.BREVO_API_KEY || '').trim();
+    const senderEmail = (process.env.BREVO_SENDER_EMAIL || 'tirupatiakashkumar@gmail.com').trim();
+    const senderName = (process.env.BREVO_SENDER_NAME || 'PlayLoop Sports').trim();
+    if (!apiKey) {
+      return res.status(503).json({
+        error: 'BREVO_API_KEY is not configured on this server. Add it to environment variables to enable Email OTP.'
+      });
+    }
+
+    const code = String(crypto.randomInt(100000, 1000000));
+    const brevoRes = await fetch('https://api.brevo.com/v3/smtp/email', {
+      method: 'POST',
+      headers: {
+        accept: 'application/json',
+        'content-type': 'application/json',
+        'api-key': apiKey
+      },
+      body: JSON.stringify({
+        sender: { name: senderName, email: senderEmail },
+        to: [{ email, name: recipientName }],
+        subject: `PlayLoop Login Verification Code: ${code}`,
+        textContent: `Your PlayLoop one-time login code is ${code}. Valid for 10 minutes.`,
+        htmlContent: `<div style="font-family:sans-serif;padding:24px;background:#0A192F;color:#E2E8F0;border-radius:12px;"><h2>PlayLoop Verification Code</h2><p>Use this 6-digit code to sign in (valid 10 minutes):</p><div style="font-size:32px;font-weight:800;letter-spacing:6px;color:#10B981;margin:16px 0;">${code}</div></div>`
+      })
+    });
+
+    if (!brevoRes.ok) {
+      const errText = await brevoRes.text();
+      return res.status(brevoRes.status).json({ error: `Brevo error: ${errText}` });
+    }
+
+    pendingOtps.set(email, { code, expiresAt: Date.now() + 10 * 60 * 1000 });
+    res.json({ success: true, message: `Verification code sent to ${email}!` });
+  } catch (err) {
+    res.status(500).json({ error: err.message });
+  }
+});
+
+// POST /api/auth/verify-otp
+router.post('/verify-otp', async (req, res) => {
+  try {
+    const email = (req.body.email || '').trim().toLowerCase();
+    const code = (req.body.code || '').trim();
+    const record = pendingOtps.get(email);
+    if (!record) {
+      return res.status(400).json({ error: 'No pending OTP found. Please request a new code.' });
+    }
+    if (Date.now() > record.expiresAt) {
+      pendingOtps.delete(email);
+      return res.status(400).json({ error: 'OTP has expired. Please request a new code.' });
+    }
+    if (record.code !== code) {
+      return res.status(401).json({ error: 'Invalid 6-digit verification code.' });
+    }
+
+    pendingOtps.delete(email);
+    let user = await User.findOne({ email });
+    if (!user) {
+      const role = req.body.role === 'OWNER' ? 'OWNER' : 'PLAYER';
+      const base = email.split('@')[0].replace(/[^a-z0-9_]/g, '').slice(0, 14) || 'player';
+      let username = (req.body.username || base).trim().toLowerCase();
+      let tries = 0;
+      while (await User.findOne({ username })) {
+        username = `${base}_${Math.floor(100 + Math.random() * 900)}`;
+        tries++;
+        if (tries > 15) break;
+      }
+      const displayName = (req.body.displayName || base).trim();
+      user = await User.create({
+        id: shortId('user'),
+        email,
+        username,
+        displayName,
+        role,
+        preferredSports: role === 'OWNER' ? 'Football,Cricket' : 'Cricket,Football,Badminton',
+        locationArea: 'Indiranagar, Bangalore',
+        locationSharingEnabled: role !== 'OWNER'
+      });
+      await InAppNotification.create({
+        id: fullId('notif'),
+        userId: user.id,
+        title: `Welcome to PlayLoop, ${user.displayName}!`,
+        message: 'Your email is verified and your PlayLoop account is live on MongoDB Atlas.',
+        type: 'SYSTEM'
+      });
+    }
+
     res.json({ success: true, user: sanitizeUser(user) });
   } catch (err) {
     res.status(500).json({ error: err.message });

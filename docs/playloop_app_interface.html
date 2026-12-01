@@ -1,630 +1,1383 @@
 <!DOCTYPE html>
 <html lang="en">
 <head>
-  <meta charset="UTF-8">
-  <meta name="viewport" content="width=device-width, initial-scale=1.0">
-  <title>PlayLoop Android App Simulator</title>
-  <script src="https://www.gstatic.com/antigravity/web/dev/tailwindcss.min.js"></script>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>PlayLoop Live Feature Tester</title>
   <style>
-    @keyframes radarSweep {
-      from { transform: rotate(0deg); }
-      to { transform: rotate(360deg); }
+    :root {
+      --bg: #0b1220;
+      --surface: #ffffff;
+      --surface-soft: #f6f7fb;
+      --primary: #6338f2;
+      --primary-dark: #4c24d8;
+      --primary-soft: #efeafd;
+      --emerald: #10b981;
+      --emerald-soft: #ecfdf5;
+      --amber: #f59e0b;
+      --danger: #ef4444;
+      --text: #0f172a;
+      --muted: #64748b;
+      --border: #e2e8f0;
     }
-    .radar-sweep-beam {
-      animation: radarSweep 3.5s linear infinite;
-      transform-origin: center center;
+    * { box-sizing: border-box; }
+    body {
+      margin: 0;
+      font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, Inter, sans-serif;
+      background: radial-gradient(circle at top, #1e1b4b, var(--bg) 60%);
+      color: var(--text);
+      min-height: 100vh;
+      display: flex;
+      flex-direction: column;
+      align-items: center;
+      padding: 16px;
     }
-    /* Hide scrollbars for clean native Android feel */
-    .no-scrollbar::-webkit-scrollbar { display: none; }
-    .no-scrollbar { -ms-overflow-style: none; scrollbar-width: none; }
+    .topbar {
+      width: 100%;
+      max-width: 1040px;
+      display: flex;
+      flex-wrap: wrap;
+      align-items: center;
+      justify-content: space-between;
+      gap: 10px;
+      color: #f8fafc;
+      margin-bottom: 14px;
+    }
+    .brand { display: flex; align-items: center; gap: 10px; }
+    .brand-badge {
+      width: 38px; height: 38px; border-radius: 12px;
+      background: linear-gradient(135deg, var(--primary), var(--emerald));
+      display: grid; place-items: center; font-weight: 900; color: #fff; font-size: 18px;
+    }
+    .status-pill {
+      display: inline-flex; align-items: center; gap: 6px;
+      padding: 6px 12px; border-radius: 999px; font-size: 12px; font-weight: 700;
+      background: rgba(255,255,255,0.1); border: 1px solid rgba(255,255,255,0.15); color: #e2e8f0;
+    }
+    .dot { width: 8px; height: 8px; border-radius: 50%; background: var(--amber); }
+    .dot.ok { background: var(--emerald); }
+    .dot.err { background: var(--danger); }
+
+    .shell {
+      width: 100%;
+      max-width: 1040px;
+      background: var(--surface);
+      border-radius: 24px;
+      overflow: hidden;
+      box-shadow: 0 24px 60px rgba(0, 0, 0, 0.45);
+      display: grid;
+      grid-template-columns: 230px 1fr;
+      min-height: 700px;
+    }
+    @media (max-width: 780px) {
+      .shell { grid-template-columns: 1fr; min-height: 84vh; }
+      .sidebar { flex-direction: row !important; overflow-x: auto; padding: 10px !important; border-right: none !important; border-bottom: 1px solid var(--border); }
+      .sidebar-header, .sidebar-footer { display: none !important; }
+      .nav-btn { white-space: nowrap; }
+    }
+
+    .sidebar {
+      background: var(--surface-soft);
+      border-right: 1px solid var(--border);
+      padding: 16px;
+      display: flex;
+      flex-direction: column;
+      gap: 6px;
+    }
+    .sidebar-header {
+      padding: 10px 12px;
+      border-radius: 14px;
+      background: #fff;
+      border: 1px solid var(--border);
+      margin-bottom: 8px;
+    }
+    .nav-btn {
+      border: none;
+      background: transparent;
+      text-align: left;
+      padding: 10px 12px;
+      border-radius: 12px;
+      font-size: 13px;
+      font-weight: 600;
+      color: #334155;
+      cursor: pointer;
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 8px;
+    }
+    .nav-btn:hover { background: #e9e7f7; color: var(--primary); }
+    .nav-btn.active { background: var(--primary); color: #fff; }
+    .badge {
+      background: var(--danger); color: #fff; font-size: 11px; font-weight: 800;
+      padding: 2px 7px; border-radius: 999px;
+    }
+    .sidebar-footer { margin-top: auto; padding-top: 10px; border-top: 1px solid var(--border); }
+
+    .main {
+      padding: 20px;
+      overflow-y: auto;
+      max-height: 780px;
+      background: #fafbfe;
+      position: relative;
+    }
+    .card {
+      background: #fff;
+      border: 1px solid var(--border);
+      border-radius: 16px;
+      padding: 16px;
+      margin-bottom: 14px;
+    }
+    .grid-2 { display: grid; grid-template-columns: repeat(auto-fit, minmax(260px, 1fr)); gap: 12px; }
+    .grid-3 { display: grid; grid-template-columns: repeat(auto-fit, minmax(170px, 1fr)); gap: 10px; }
+    .row { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; }
+    .between { display: flex; align-items: center; justify-content: space-between; gap: 8px; flex-wrap: wrap; }
+
+    h2 { margin: 0 0 4px 0; font-size: 20px; font-weight: 800; }
+    h3 { margin: 0 0 8px 0; font-size: 15px; font-weight: 700; }
+    .muted { color: var(--muted); font-size: 12px; }
+    label { display: block; font-size: 12px; font-weight: 700; color: #334155; margin-bottom: 4px; }
+    input, select, textarea {
+      width: 100%; padding: 9px 11px; border-radius: 10px;
+      border: 1px solid #cbd5e1; font-size: 13px; background: #fff; outline: none;
+    }
+    input:focus, select:focus, textarea:focus { border-color: var(--primary); }
+
+    .btn {
+      border: none; border-radius: 10px; padding: 9px 14px; font-size: 13px;
+      font-weight: 700; cursor: pointer; display: inline-flex; align-items: center; gap: 6px;
+    }
+    .btn-primary { background: var(--primary); color: #fff; }
+    .btn-primary:hover { background: var(--primary-dark); }
+    .btn-emerald { background: var(--emerald); color: #fff; }
+    .btn-soft { background: var(--primary-soft); color: var(--primary); }
+    .btn-outline { background: #fff; border: 1px solid var(--border); color: var(--text); }
+    .btn-danger { background: #fee2e2; color: #b91c1c; }
+    .btn-sm { padding: 6px 10px; font-size: 12px; }
+    .btn:disabled { opacity: 0.5; cursor: not-allowed; }
+
+    .chip {
+      display: inline-flex; align-items: center; gap: 4px;
+      padding: 4px 10px; border-radius: 999px; font-size: 11px; font-weight: 700;
+      background: var(--primary-soft); color: var(--primary);
+    }
+    .chip.ok { background: var(--emerald-soft); color: #047857; }
+    .chip.warn { background: #fef3c7; color: #b45309; }
+    .chip.err { background: #fee2e2; color: #b91c1c; }
+
+    .slot-grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(110px, 1fr)); gap: 8px; margin-top: 10px; }
+    .slot-btn {
+      padding: 8px; border-radius: 10px; border: 1px solid #c4b5fd; background: #fff;
+      font-size: 12px; font-weight: 700; cursor: pointer; text-align: center;
+    }
+    .slot-btn:hover:not(:disabled) { background: var(--primary-soft); }
+    .slot-btn.booked { background: #fee2e2; border-color: #fecaca; color: #991b1b; cursor: not-allowed; }
+    .slot-btn.blocked { background: #f1f5f9; border-color: #cbd5e1; color: #64748b; cursor: not-allowed; text-decoration: line-through; }
+
+    .radar-box {
+      position: relative; width: 260px; height: 260px; margin: 10px auto;
+      border-radius: 50%; background: radial-gradient(circle, #1e1b4b, #0f0e23);
+      border: 2px solid #4c1d95; overflow: hidden;
+    }
+    .ring { position: absolute; border-radius: 50%; border: 1px solid rgba(167,139,250,0.25); pointer-events: none; }
+    .blip {
+      position: absolute; transform: translate(-50%, -50%);
+      width: 28px; height: 28px; border-radius: 50%; border: 2px solid #fff;
+      display: grid; place-items: center; font-size: 11px; font-weight: 800; color: #fff;
+      cursor: pointer; box-shadow: 0 4px 10px rgba(0,0,0,0.4);
+    }
+    .blip.fac { background: var(--emerald); }
+    .blip.player { background: #0ea5e9; }
+
+    .chat-feed {
+      height: 280px; overflow-y: auto; padding: 12px; background: #f8fafc;
+      border: 1px solid var(--border); border-radius: 14px; display: flex; flex-direction: column; gap: 8px;
+    }
+    .msg { max-width: 78%; padding: 8px 12px; border-radius: 14px; font-size: 13px; }
+    .msg.mine { align-self: flex-end; background: var(--primary); color: #fff; }
+    .msg.other { align-self: flex-start; background: #fff; border: 1px solid var(--border); }
+    .msg.sys { align-self: center; background: var(--primary-soft); color: var(--primary); font-size: 11px; font-weight: 600; }
+
+    .toast {
+      position: fixed; bottom: 20px; right: 20px; z-index: 999;
+      background: #0f172a; color: #fff; padding: 12px 16px; border-radius: 12px;
+      font-size: 13px; font-weight: 600; box-shadow: 0 10px 30px rgba(0,0,0,0.35);
+      max-width: 360px; display: none;
+    }
+    .hidden { display: none !important; }
   </style>
 </head>
-<body class="bg-[var(--background,#0f172a)] text-[var(--foreground,#f8fafc)] antialiased min-h-screen p-4 flex flex-col items-center justify-center">
-
-  <!-- Top Controller Toolbar -->
-  <div class="max-w-md w-full mb-3 flex items-center justify-between px-2">
-    <div class="flex items-center gap-2">
-      <!-- Android Robot Icon -->
-      <div class="w-7 h-7 rounded-lg bg-[#3DDC84] flex items-center justify-center font-bold text-slate-900 text-xs shadow-sm">
-        🤖
-      </div>
+<body>
+  <div class="topbar">
+    <div class="brand">
+      <div class="brand-badge">P</div>
       <div>
-        <div class="flex items-center gap-1.5">
-          <h2 class="text-xs font-bold text-[var(--foreground,#f8fafc)]">PlayLoop Native Android</h2>
-          <span class="text-[9px] font-bold px-1.5 py-0.2 rounded bg-emerald-500/20 text-[#3DDC84]">Kotlin Compose</span>
-        </div>
-        <p class="text-[10px] text-[var(--muted-foreground,#94a3b8)]">Target: Android 15 (SDK 36) &bull; Pixel 8 Frame</p>
+        <div style="font-weight:800;font-size:16px;">PlayLoop Live Test Console</div>
+        <div style="font-size:12px;color:#94a3b8;">Connected directly to Express API + MongoDB Atlas</div>
       </div>
     </div>
-
-    <!-- Quick Screen Selector -->
-    <div class="flex items-center gap-1 bg-[var(--card,#1e293b)] p-1 rounded-lg border border-[var(--border,#334155)] text-[11px]">
-      <button onclick="switchScreen('auth')" id="nav-btn-auth" class="px-2 py-1 rounded-md font-medium text-[var(--muted-foreground,#94a3b8)] hover:text-white transition">
-        Login
-      </button>
-      <button onclick="switchScreen('radar')" id="nav-btn-radar" class="px-2 py-1 rounded-md font-medium bg-[#6338F2] text-white shadow-sm transition">
-        Radar
-      </button>
-      <button onclick="switchScreen('explore')" id="nav-btn-explore" class="px-2 py-1 rounded-md font-medium text-[var(--muted-foreground,#94a3b8)] hover:text-white transition">
-        Turfs
-      </button>
-      <button onclick="switchScreen('games')" id="nav-btn-games" class="px-2 py-1 rounded-md font-medium text-[var(--muted-foreground,#94a3b8)] hover:text-white transition">
-        Games
-      </button>
-      <button onclick="switchScreen('alerts')" id="nav-btn-alerts" class="px-2 py-1 rounded-md font-medium text-[var(--muted-foreground,#94a3b8)] hover:text-white transition">
-        Alerts
-      </button>
-      <button onclick="switchScreen('chat')" id="nav-btn-chat" class="px-2 py-1 rounded-md font-medium text-[var(--muted-foreground,#94a3b8)] hover:text-white transition">
-        Chat
-      </button>
+    <div class="row">
+      <div class="status-pill"><span id="db-dot" class="dot"></span><span id="db-status">Checking MongoDB...</span></div>
+      <button class="btn btn-soft btn-sm" onclick="syncAll()">↻ Sync Now</button>
     </div>
   </div>
 
-  <!-- Android Phone Mockup Frame (Google Pixel 8 Style) -->
-  <div class="relative w-[375px] h-[760px] bg-[#121212] rounded-[48px] p-[10px] shadow-2xl ring-2 ring-slate-800 shadow-emerald-950/20 flex flex-col overflow-hidden select-none border-4 border-[#2A2B2E]">
-    
-    <!-- Android Center Camera Punch-Hole -->
-    <div class="absolute top-4 left-1/2 -translate-x-1/2 w-4 h-4 bg-black rounded-full z-40 ring-1 ring-slate-800 pointer-events-none flex items-center justify-center">
-      <div class="w-1.5 h-1.5 bg-[#0a192f] rounded-full"></div>
-    </div>
-
-    <!-- Inner Android Screen (Material 3 Surface) -->
-    <div class="relative flex-1 bg-[#FAFAFC] text-slate-900 rounded-[38px] overflow-hidden flex flex-col justify-between">
-      
-      <!-- Android Material 3 Status Bar -->
-      <div class="h-10 px-6 pt-2.5 flex items-center justify-between text-[11px] font-medium text-slate-800 z-30">
-        <span class="font-bold">10:30</span>
-        <div class="flex items-center gap-2">
-          <!-- 5G Badge -->
-          <span class="text-[10px] font-extrabold tracking-tighter text-slate-700">5G</span>
-          <!-- Android Wi-Fi Icon -->
-          <svg class="w-3.5 h-3.5 fill-current" viewBox="0 0 24 24"><path d="M12 4C7.31 4 3.07 5.9 0 8.98L12 21 24 8.98C20.93 5.9 16.69 4 12 4z"/></svg>
-          <!-- Android Battery Bar -->
-          <div class="w-5 h-2.5 border-1.5 border-slate-700 rounded-xs p-0.5 flex items-center">
-            <div class="w-3/4 h-full bg-slate-700 rounded-3xs"></div>
-          </div>
-        </div>
+  <div class="shell">
+    <aside class="sidebar">
+      <div class="sidebar-header">
+        <div id="user-summary-name" style="font-weight:800;font-size:14px;">Not signed in</div>
+        <div id="user-summary-role" class="muted">Sign in to test all features</div>
       </div>
 
-      <!-- ================= SCREEN 1: CAMPUSX LOGIN SCREEN ================= -->
-      <div id="screen-auth" class="screen-view hidden flex-1 overflow-y-auto no-scrollbar relative flex flex-col p-6">
-        <!-- CampusX Decorative Wave Header -->
-        <svg class="absolute top-0 right-0 w-64 h-48 pointer-events-none" viewBox="0 0 260 200" fill="none">
-          <path d="M70 0C130 90 260 90 260 90V0H70Z" fill="#F5F3FF" opacity="0.9"/>
-          <path d="M120 0C170 60 260 60 260 60V0H120Z" fill="#EDE9FE" opacity="0.75"/>
-        </svg>
+      <button class="nav-btn active" data-tab="auth" onclick="switchTab('auth')">🔐 Auth / Switch User</button>
+      <button class="nav-btn" data-tab="radar" onclick="switchTab('radar')">📡 Discover Radar</button>
+      <button class="nav-btn" data-tab="turfs" onclick="switchTab('turfs')">🏟️ Turfs & Booking</button>
+      <button class="nav-btn" data-tab="bookings" onclick="switchTab('bookings')">🎟️ My Bookings</button>
+      <button class="nav-btn" data-tab="games" onclick="switchTab('games')">⚽ SquadFill & Chat</button>
+      <button class="nav-btn" data-tab="alerts" onclick="switchTab('alerts')">
+        <span>🔔 Notifications</span>
+        <span id="notif-badge" class="badge hidden">0</span>
+      </button>
+      <button class="nav-btn" data-tab="owner" onclick="switchTab('owner')">🏢 Owner Portal</button>
+      <button class="nav-btn" data-tab="profile" onclick="switchTab('profile')">👤 Profile & Ratings</button>
 
-        <div class="relative z-10 pt-3">
-          <span class="text-xs font-bold text-[#6338F2] uppercase tracking-wide">Welcome Back!</span>
-          <h1 class="text-2xl font-black text-slate-900 mt-1 leading-tight">
-            Play. Match. <br/><span class="text-[#6338F2]">Grow Together.</span>
-          </h1>
-          <p class="text-xs text-slate-500 mt-1">Login to continue your PlayLoop journey</p>
-        </div>
-
-        <!-- Centered Logo Tagline -->
-        <div class="flex flex-col items-center my-4 relative z-10">
-          <div class="w-14 h-14 rounded-2xl bg-[#EAE3FF] flex items-center justify-center text-[#6338F2] shadow-sm">
-            <svg class="w-8 h-8" fill="none" stroke="currentColor" viewBox="0 0 24 24" stroke-width="2">
-              <path stroke-linecap="round" stroke-linejoin="round" d="M16 8v8m-4-5v5m-4-2v2m-2 4h12a2 2 0 002-2V6a2 2 0 00-2-2H6a2 2 0 00-2 2v12a2 2 0 002 2z"/>
-            </svg>
-          </div>
-          <span class="text-[11px] font-semibold text-[#6338F2] mt-1.5">Connect &bull; Match &bull; Play</span>
-        </div>
-
-        <!-- CampusX Form Inputs -->
-        <div class="bg-white rounded-2xl p-4 shadow-sm border border-purple-100 flex flex-col gap-3 relative z-10">
-          <div>
-            <label class="text-[11px] font-semibold text-slate-700">Email / Username</label>
-            <div class="mt-1 flex items-center bg-[#FAFAFC] rounded-xl border border-purple-100 px-3 py-2">
-              <span class="text-slate-400 text-xs mr-2">👤</span>
-              <input type="text" value="alex_striker" class="bg-transparent text-xs text-slate-800 w-full outline-none" />
-            </div>
-          </div>
-
-          <div>
-            <label class="text-[11px] font-semibold text-slate-700">Password</label>
-            <div class="mt-1 flex items-center bg-[#FAFAFC] rounded-xl border border-purple-100 px-3 py-2 justify-between">
-              <div class="flex items-center">
-                <span class="text-slate-400 text-xs mr-2">🔒</span>
-                <input type="password" value="••••••••" class="bg-transparent text-xs text-slate-800 outline-none w-36" />
-              </div>
-              <span class="text-xs text-slate-400 cursor-pointer">👁️</span>
-            </div>
-          </div>
-
-          <div class="flex justify-end">
-            <span class="text-[11px] font-semibold text-[#6338F2] cursor-pointer">Forgot Password?</span>
-          </div>
-
-          <button onclick="switchScreen('radar')" class="w-full bg-[#6338F2] hover:bg-[#5229db] text-white py-2.5 rounded-xl font-bold text-xs shadow-md shadow-purple-600/20 transition">
-            Login
-          </button>
-        </div>
-
-        <!-- Social Row -->
-        <div class="flex items-center my-4 relative z-10">
-          <div class="flex-1 h-px bg-slate-200"></div>
-          <span class="px-2 text-[10px] text-slate-400 uppercase">or continue with</span>
-          <div class="flex-1 h-px bg-slate-200"></div>
-        </div>
-
-        <div class="grid grid-cols-2 gap-2 relative z-10">
-          <button onclick="showComingSoon('Google Sign-In')" class="bg-white border border-slate-200 py-2.5 rounded-xl text-xs font-semibold text-slate-700 flex items-center justify-center gap-1.5 shadow-2xs">
-            <span class="text-red-500 font-bold text-sm">G</span> Google Sign-In
-          </button>
-          <button onclick="alert('Fast Brevo Email OTP is enabled! 6-digit code dispatched to inbox.')" class="bg-white border border-purple-200 py-2.5 rounded-xl text-xs font-semibold text-[#6338F2] flex items-center justify-center gap-1.5 shadow-2xs">
-            <span>✉</span> Fast Email OTP
-          </button>
-        </div>
-
-        <div class="text-center text-xs text-slate-500 mt-4 relative z-10">
-          Don't have an account? <span class="font-bold text-[#6338F2] cursor-pointer">Sign Up</span>
-        </div>
+      <div class="sidebar-footer">
+        <button id="logout-btn" class="btn btn-danger btn-sm hidden" style="width:100%;justify-content:center;" onclick="logout()">Sign Out</button>
       </div>
+    </aside>
 
-      <!-- ================= SCREEN 2: CAMPUSX RADAR DISCOVER SCREEN ================= -->
-      <div id="screen-radar" class="screen-view flex-1 flex flex-col overflow-y-auto no-scrollbar relative p-4 bg-[#F8FAFC]">
-        
-        <!-- Header & Privacy Switch -->
-        <div class="flex items-center justify-between mb-2">
-          <div class="flex items-center gap-2">
-            <div class="w-8 h-8 rounded-xl bg-[#EAE3FF] text-[#6338F2] flex items-center justify-center text-sm shadow-sm">
-              📡
+    <main class="main">
+      <!-- AUTH TAB -->
+      <section id="tab-auth" class="tab-panel">
+        <div class="between" style="margin-bottom:12px;">
+          <div>
+            <h2>Authentication & Demo Accounts</h2>
+            <div class="muted">Test Sign In, Sign Up (Player/Owner), Username Check, Email OTP, and Password Reset</div>
+          </div>
+        </div>
+
+        <div class="card">
+          <h3>Quick Demo Sign-In (Seeded MongoDB Users)</h3>
+          <div class="row">
+            <button class="btn btn-soft btn-sm" onclick="quickLogin('marcus_striker','password123')">⚽ Marcus (Player)</button>
+            <button class="btn btn-soft btn-sm" onclick="quickLogin('rohan_pace','password123')">🏏 Rohan (Player)</button>
+            <button class="btn btn-soft btn-sm" onclick="quickLogin('ananya_smash','password123')">🏸 Ananya (Player)</button>
+            <button class="btn btn-emerald btn-sm" onclick="quickLogin('skyline_owner','password123')">🏢 Vikram (Turf Owner)</button>
+          </div>
+        </div>
+
+        <div class="grid-2">
+          <div class="card">
+            <h3>Sign In (Email / Username + Password)</h3>
+            <div style="display:flex;flex-direction:column;gap:10px;">
+              <div><label>Email or Username</label><input id="login-id" placeholder="marcus_striker or email" /></div>
+              <div><label>Password</label><input id="login-pass" type="password" placeholder="password123" /></div>
+              <button class="btn btn-primary" onclick="doLogin()">Sign In</button>
             </div>
-            <div>
-              <h2 class="text-sm font-black text-slate-900">Discover Radar</h2>
-              <p class="text-[10px] text-emerald-600 font-semibold flex items-center gap-1">
-                <span class="w-1.5 h-1.5 rounded-full bg-emerald-500"></span> Location Sharing ON
-              </p>
-            </div>
-          </div>
-          <div class="flex items-center gap-1">
-            <button onclick="triggerRadarPulse()" class="p-1.5 rounded-lg bg-white border border-purple-100 text-[#6338F2] shadow-2xs text-xs" title="Refresh Scan">
-              🔄
-            </button>
-          </div>
-        </div>
-
-        <!-- CampusX Dual-Mode Pill: Places vs Friends -->
-        <div class="bg-slate-200/80 p-1 rounded-xl flex items-center text-xs mb-2">
-          <button id="radar-mode-places" onclick="setRadarMode('places')" class="flex-1 py-1.5 rounded-lg font-bold bg-white text-[#6338F2] shadow-2xs flex items-center justify-center gap-1.5 transition">
-            <span>🏟️</span> Turfs (8)
-          </button>
-          <button id="radar-mode-friends" onclick="setRadarMode('friends')" class="flex-1 py-1.5 rounded-lg font-semibold text-slate-600 flex items-center justify-center gap-1.5 transition">
-            <span>👥</span> Teammates (12)
-          </button>
-        </div>
-
-        <!-- Sport Filter Chips -->
-        <div class="flex gap-1.5 overflow-x-auto no-scrollbar py-1 mb-2 text-[11px]">
-          <span class="px-2.5 py-1 rounded-full bg-[#6338F2] text-white font-semibold whitespace-nowrap">All Sports</span>
-          <span class="px-2.5 py-1 rounded-full bg-white border border-slate-200 text-slate-600 whitespace-nowrap">Football</span>
-          <span class="px-2.5 py-1 rounded-full bg-white border border-slate-200 text-slate-600 whitespace-nowrap">Cricket</span>
-          <span class="px-2.5 py-1 rounded-full bg-white border border-slate-200 text-slate-600 whitespace-nowrap">Badminton</span>
-        </div>
-
-        <!-- Radar Display Visualizer (Concentric Rings & Rotating Beam) -->
-        <div class="relative w-full aspect-square max-w-[260px] mx-auto rounded-full bg-radial from-[#1E1B4B] to-[#0F0E23] overflow-hidden border-2 border-purple-900/60 shadow-inner flex items-center justify-center my-1">
-          
-          <!-- Concentric Distance Rings (500m, 1km, 2km, 5km) -->
-          <div class="absolute inset-8 rounded-full border border-purple-500/20"></div>
-          <div class="absolute inset-16 rounded-full border border-purple-500/25"></div>
-          <div class="absolute inset-24 rounded-full border border-purple-500/30"></div>
-          
-          <!-- Crosshairs -->
-          <div class="absolute inset-0 flex items-center justify-center pointer-events-none">
-            <div class="w-full h-px bg-purple-500/20"></div>
-            <div class="h-full w-px bg-purple-500/20 absolute"></div>
-          </div>
-
-          <!-- Rotating Radar Sweep Line -->
-          <div class="absolute inset-0 radar-sweep-beam pointer-events-none">
-            <div class="w-1/2 h-full bg-gradient-to-r from-transparent via-[#6338F2]/10 to-[#38BDF8]/40 ml-auto transform origin-left"></div>
-          </div>
-
-          <!-- Center User Blip -->
-          <div class="w-3.5 h-3.5 rounded-full bg-[#6338F2] ring-4 ring-purple-400/30 z-20 flex items-center justify-center">
-            <div class="w-1.5 h-1.5 rounded-full bg-white"></div>
-          </div>
-
-          <!-- Radar Blip 1: Skyline Turf -->
-          <div onclick="selectGround('Skyline Turf Arena', 'Football &bull; 7v7', '850m away', '₹900/hr', '4.9')" class="absolute top-12 left-14 w-6 h-6 rounded-full bg-emerald-500 ring-2 ring-white shadow-lg cursor-pointer flex items-center justify-center text-[10px] z-20 hover:scale-125 transition" title="Skyline Turf Arena">
-            🏟️
-          </div>
-
-          <!-- Radar Blip 2: Apex Badminton Club -->
-          <div onclick="selectGround('Apex Badminton Arena', 'Badminton &bull; Wooden', '1.4 km away', '₹450/hr', '4.8')" class="absolute bottom-14 right-14 w-6 h-6 rounded-full bg-emerald-500 ring-2 ring-white shadow-lg cursor-pointer flex items-center justify-center text-[10px] z-20 hover:scale-125 transition" title="Apex Badminton Arena">
-            🏸
-          </div>
-
-          <!-- Radar Blip 3: Player Marcus -->
-          <div onclick="selectPlayer('Marcus Sterling', 'Striker &bull; Football', '350m away', 'Pro Teammate', '4.9')" class="absolute top-20 right-16 w-6 h-6 rounded-full bg-sky-500 ring-2 ring-white shadow-lg cursor-pointer flex items-center justify-center text-[9px] font-bold text-white z-20 hover:scale-125 transition" title="Marcus (Player)">
-            MS
-          </div>
-
-          <!-- Radar Blip 4: Player Leo -->
-          <div onclick="selectPlayer('Leo Gomez', 'All-Rounder &bull; Cricket', '1.1 km away', 'Regular', '4.7')" class="absolute bottom-16 left-20 w-6 h-6 rounded-full bg-sky-500 ring-2 ring-white shadow-lg cursor-pointer flex items-center justify-center text-[9px] font-bold text-white z-20 hover:scale-125 transition" title="Leo (Player)">
-            LG
-          </div>
-
-          <div class="absolute bottom-2 text-[9px] font-mono text-purple-300/80 bg-black/40 px-2 py-0.5 rounded-full">
-            Radius 5.0 km &bull; 360° Scan
-          </div>
-        </div>
-
-        <!-- CampusX Bottom Slide-up Details Card -->
-        <div id="radar-detail-card" class="mt-2 bg-white rounded-2xl p-3 border border-purple-100 shadow-sm flex flex-col gap-2">
-          <div class="flex items-center justify-between">
-            <div class="flex items-center gap-2">
-              <div id="radar-card-icon" class="w-10 h-10 rounded-xl bg-purple-50 text-[#6338F2] flex items-center justify-center text-lg">
-                🏟️
+            <hr style="border:none;border-top:1px solid var(--border);margin:14px 0;" />
+            <h3>Email OTP Login / Signup (Brevo)</h3>
+            <div style="display:flex;flex-direction:column;gap:8px;">
+              <input id="otp-email" placeholder="you@example.com" />
+              <div class="row">
+                <button class="btn btn-outline btn-sm" onclick="sendOtp()">Send 6-Digit OTP</button>
+                <input id="otp-code" placeholder="6-digit code" style="width:130px;" />
+                <button class="btn btn-primary btn-sm" onclick="verifyOtp()">Verify & Login</button>
               </div>
+            </div>
+          </div>
+
+          <div class="card">
+            <h3>Create New Account (MongoDB)</h3>
+            <div style="display:flex;flex-direction:column;gap:8px;">
+              <div><label>Full Name</label><input id="reg-name" placeholder="Akash Kumar" /></div>
               <div>
-                <div class="flex items-center gap-1.5">
-                  <h3 id="radar-card-title" class="text-xs font-bold text-slate-900">Skyline Turf Arena</h3>
-                  <span id="radar-card-badge" class="px-1.5 py-0.5 rounded text-[9px] font-bold bg-emerald-50 text-emerald-600">LIVE</span>
+                <label>Username</label>
+                <div class="row">
+                  <input id="reg-username" placeholder="akash_07" style="flex:1;" />
+                  <button class="btn btn-outline btn-sm" onclick="checkUsername()">Check</button>
                 </div>
-                <p id="radar-card-sub" class="text-[10px] text-slate-500">Football &bull; 7v7 &bull; 850m away</p>
+                <div id="username-check-msg" class="muted" style="margin-top:3px;"></div>
               </div>
-            </div>
-            <div class="text-right">
-              <span id="radar-card-price" class="text-xs font-black text-[#6338F2]">₹900/hr</span>
-              <p class="text-[9px] text-amber-500 font-semibold">★ 4.9</p>
-            </div>
-          </div>
-
-          <div class="flex items-center gap-2 pt-1 border-t border-slate-100">
-            <button id="radar-card-btn" onclick="switchScreen('explore')" class="flex-1 bg-[#6338F2] text-white py-2 rounded-xl text-xs font-bold hover:bg-[#5229db] transition shadow-xs">
-              Book Slot
-            </button>
-            <button onclick="alert('Launching Android Google Maps Intent for directions')" class="px-3 py-2 bg-slate-100 text-slate-700 rounded-xl text-xs font-medium">
-              Map
-            </button>
-          </div>
-        </div>
-      </div>
-
-      <!-- ================= SCREEN 3: GROUNDS & SLOT BOOKING SCREEN ================= -->
-      <div id="screen-explore" class="screen-view hidden flex-1 flex flex-col overflow-y-auto no-scrollbar p-4 bg-[#F8FAFC]">
-        <div class="flex items-center justify-between mb-3">
-          <div>
-            <h2 class="text-base font-black text-slate-900">Sports Grounds</h2>
-            <p class="text-[11px] text-slate-500">Real-time slot reservation &bull; MongoDB</p>
-          </div>
-          <span class="text-xs bg-purple-100 text-[#6338F2] px-2.5 py-1 rounded-full font-bold">Bangalore</span>
-        </div>
-
-        <!-- Venue Card 1 -->
-        <div class="bg-white rounded-2xl p-3 border border-slate-200/80 shadow-2xs mb-3 flex flex-col gap-2.5">
-          <div class="flex justify-between items-start">
-            <div>
-              <h3 class="text-xs font-bold text-slate-900">Skyline Turf Arena</h3>
-              <p class="text-[10px] text-slate-500">Indiranagar &bull; 4G Artificial Grass &bull; Floodlights</p>
-            </div>
-            <span class="text-xs font-black text-[#6338F2]">₹900/hr</span>
-          </div>
-
-          <!-- Dynamic Slots Grid -->
-          <div>
-            <span class="text-[10px] font-bold text-slate-700 uppercase tracking-wide">Available Slots Today</span>
-            <div class="grid grid-cols-3 gap-1.5 mt-1">
-              <button onclick="bookSlotBtn(this, '6:00 PM')" class="py-1.5 rounded-lg border border-purple-200 text-[10px] font-semibold text-slate-700 hover:bg-purple-50 transition">
-                6:00 PM
-              </button>
-              <button onclick="bookSlotBtn(this, '7:00 PM')" class="py-1.5 rounded-lg border border-purple-200 text-[10px] font-semibold text-slate-700 hover:bg-purple-50 transition">
-                7:00 PM
-              </button>
-              <button disabled class="py-1.5 rounded-lg bg-slate-100 text-slate-400 text-[10px] font-semibold cursor-not-allowed line-through">
-                8:00 PM
-              </button>
-            </div>
-          </div>
-        </div>
-
-        <!-- Venue Card 2 -->
-        <div class="bg-white rounded-2xl p-3 border border-slate-200/80 shadow-2xs mb-3 flex flex-col gap-2.5">
-          <div class="flex justify-between items-start">
-            <div>
-              <h3 class="text-xs font-bold text-slate-900">Apex Badminton Arena</h3>
-              <p class="text-[10px] text-slate-500">Koramangala &bull; Synthetic Wooden Flooring</p>
-            </div>
-            <span class="text-xs font-black text-[#6338F2]">₹450/hr</span>
-          </div>
-
-          <div>
-            <span class="text-[10px] font-bold text-slate-700 uppercase tracking-wide">Available Slots Today</span>
-            <div class="grid grid-cols-3 gap-1.5 mt-1">
-              <button onclick="bookSlotBtn(this, '5:00 PM')" class="py-1.5 rounded-lg border border-purple-200 text-[10px] font-semibold text-slate-700 hover:bg-purple-50 transition">
-                5:00 PM
-              </button>
-              <button onclick="bookSlotBtn(this, '6:00 PM')" class="py-1.5 rounded-lg border border-purple-200 text-[10px] font-semibold text-slate-700 hover:bg-purple-50 transition">
-                6:00 PM
-              </button>
-              <button onclick="bookSlotBtn(this, '7:00 PM')" class="py-1.5 rounded-lg border border-purple-200 text-[10px] font-semibold text-slate-700 hover:bg-purple-50 transition">
-                7:00 PM
-              </button>
-            </div>
-          </div>
-        </div>
-      </div>
-
-      <!-- ================= SCREEN 4: SQUADFILL GAMES & COST SPLITTING ================= -->
-      <div id="screen-games" class="screen-view hidden flex-1 flex flex-col overflow-y-auto no-scrollbar p-4 bg-[#F8FAFC]">
-        <div class="flex items-center justify-between mb-3">
-          <div>
-            <h2 class="text-base font-black text-slate-900">SquadFill Games</h2>
-            <p class="text-[11px] text-slate-500">Automated Cost Splitting per Player</p>
-          </div>
-          <button onclick="createGamePrompt()" class="bg-[#6338F2] text-white text-[11px] font-bold px-3 py-1.5 rounded-xl shadow-xs">
-            + Host Match
-          </button>
-        </div>
-
-        <!-- Game Match Card 1 -->
-        <div class="bg-white rounded-2xl p-3.5 border border-purple-100 shadow-2xs mb-3 flex flex-col gap-2">
-          <div class="flex justify-between items-start">
-            <div>
-              <span class="px-2 py-0.5 rounded text-[9px] font-bold bg-emerald-50 text-emerald-600">⚽ Football 7v7</span>
-              <h3 class="text-xs font-bold text-slate-900 mt-1">Weekend Floodlit Turf Clash</h3>
-              <p class="text-[10px] text-slate-500">Skyline Turf Arena &bull; Today, 7:00 PM</p>
-            </div>
-            <div class="text-right">
-              <span class="text-xs font-black text-[#6338F2]">₹100</span>
-              <p class="text-[9px] text-slate-400">per player</p>
-            </div>
-          </div>
-
-          <!-- Roster Progress -->
-          <div class="bg-slate-50 p-2.5 rounded-xl border border-slate-100 flex items-center justify-between">
-            <div class="flex items-center gap-2">
-              <span class="text-xs font-bold text-slate-800">8 / 10 Players</span>
-              <div class="w-20 h-2 bg-slate-200 rounded-full overflow-hidden">
-                <div class="w-4/5 h-full bg-[#6338F2] rounded-full"></div>
+              <div><label>Email</label><input id="reg-email" placeholder="akash@playloop.in" /></div>
+              <div class="grid-2">
+                <div>
+                  <label>Role</label>
+                  <select id="reg-role">
+                    <option value="PLAYER">PLAYER</option>
+                    <option value="OWNER">OWNER</option>
+                  </select>
+                </div>
+                <div>
+                  <label>Skill Level</label>
+                  <select id="reg-skill">
+                    <option>Beginner</option>
+                    <option selected>Intermediate</option>
+                    <option>Advanced</option>
+                    <option>Semi-Pro</option>
+                  </select>
+                </div>
               </div>
+              <div><label>Preferred Sports</label><input id="reg-sports" value="Football,Cricket" /></div>
+              <div><label>Password (min 6 chars)</label><input id="reg-pass" type="password" placeholder="••••••" /></div>
+              <button class="btn btn-emerald" onclick="doRegister()">Create Account</button>
             </div>
-            <span class="text-[10px] text-purple-600 font-bold">2 Spots Left!</span>
           </div>
-
-          <button onclick="joinMatch(this)" class="w-full bg-[#6338F2] text-white py-2 rounded-xl text-xs font-bold hover:bg-[#5229db] transition">
-            Join Match &bull; Pay ₹100
-          </button>
         </div>
+      </section>
 
-        <!-- Game Match Card 2 -->
-        <div class="bg-white rounded-2xl p-3.5 border border-purple-100 shadow-2xs mb-3 flex flex-col gap-2">
-          <div class="flex justify-between items-start">
-            <div>
-              <span class="px-2 py-0.5 rounded text-[9px] font-bold bg-amber-50 text-amber-600">🏏 Box Cricket</span>
-              <h3 class="text-xs font-bold text-slate-900 mt-1">Evening 6v6 Gully Match</h3>
-              <p class="text-[10px] text-slate-500">PlayZone Turf &bull; Tomorrow, 6:00 PM</p>
-            </div>
-            <div class="text-right">
-              <span class="text-xs font-black text-[#6338F2]">₹75</span>
-              <p class="text-[9px] text-slate-400">per player</p>
-            </div>
-          </div>
-
-          <div class="bg-slate-50 p-2.5 rounded-xl border border-slate-100 flex items-center justify-between">
-            <div class="flex items-center gap-2">
-              <span class="text-xs font-bold text-slate-800">11 / 12 Players</span>
-              <div class="w-20 h-2 bg-slate-200 rounded-full overflow-hidden">
-                <div class="w-11/12 h-full bg-amber-500 rounded-full"></div>
-              </div>
-            </div>
-            <span class="text-[10px] text-amber-600 font-bold">1 Spot Left!</span>
-          </div>
-
-          <button onclick="joinMatch(this)" class="w-full bg-slate-900 text-white py-2 rounded-xl text-xs font-bold hover:bg-slate-800 transition">
-            Join Match &bull; Pay ₹75
-          </button>
-        </div>
-      </div>
-
-      <!-- ================= SCREEN 5: CAMPUSX-STYLE NOTIFICATIONS & TEAM APPROVALS ================= -->
-      <div id="screen-alerts" class="screen-view hidden flex-1 overflow-y-auto no-scrollbar p-4 flex flex-col gap-3">
-        <div class="flex justify-between items-center">
+      <!-- RADAR TAB -->
+      <section id="tab-radar" class="tab-panel hidden">
+        <div class="between" style="margin-bottom:12px;">
           <div>
-            <h2 class="text-base font-black text-slate-900">Notifications</h2>
-            <p class="text-[11px] text-[#6338F2] font-semibold">2 unread team requests</p>
+            <h2>Discover Radar (MongoDB 2dsphere)</h2>
+            <div class="muted">Live geospatial scan around Indiranagar (12.9716, 77.5946) within 5 km</div>
           </div>
-          <span class="px-2.5 py-1 rounded-lg bg-[#EAE3FF] text-[#6338F2] text-[10px] font-bold">Mark all read</span>
+          <div class="row">
+            <button id="toggle-loc-btn" class="btn btn-outline btn-sm" onclick="toggleLocationSharing()">Location Sharing: --</button>
+            <button class="btn btn-primary btn-sm" onclick="scanRadar()">🔄 Scan Radar</button>
+          </div>
         </div>
 
-        <p class="text-[10px] font-extrabold text-slate-400 uppercase tracking-wider">Team Requests & Invites</p>
-
-        <!-- Friend-Request-Style Approval Card -->
-        <div class="bg-[#F2EEFF] rounded-2xl p-3 border border-[#6338F2]/30 flex flex-col gap-2.5">
-          <div class="flex items-start gap-2.5">
-            <div class="w-10 h-10 rounded-full bg-[#EAE3FF] text-[#6338F2] font-extrabold text-xs flex items-center justify-center shrink-0">RV</div>
-            <div class="flex-1">
-              <div class="flex justify-between">
-                <p class="text-xs font-bold text-slate-900">Rohan Verma requested to join</p>
-                <span class="text-[9px] text-slate-400">2m ago</span>
-              </div>
-              <p class="text-[11px] text-slate-600 mt-0.5">Weekend Floodlit Turf Clash &bull; Intermediate &bull; 95% Reliable</p>
+        <div class="grid-2">
+          <div class="card" style="text-align:center;">
+            <div class="row" style="justify-content:center;margin-bottom:8px;">
+              <button class="btn btn-sm btn-soft" onclick="setRadarFilter('ALL')">All</button>
+              <button class="btn btn-sm btn-outline" onclick="setRadarFilter('FACILITIES')">🏟️ Turfs</button>
+              <button class="btn btn-sm btn-outline" onclick="setRadarFilter('PLAYERS')">👥 Teammates</button>
             </div>
-          </div>
-          <div id="req-actions-1" class="grid grid-cols-2 gap-2">
-            <button onclick="acceptRequest('req-actions-1')" class="bg-[#6338F2] text-white py-1.5 rounded-xl text-[11px] font-bold">✓ Accept</button>
-            <button onclick="declineRequest('req-actions-1')" class="bg-white border border-slate-200 text-slate-600 py-1.5 rounded-xl text-[11px] font-semibold">Decline</button>
-          </div>
-        </div>
-
-        <!-- Squad Invitation Card -->
-        <div class="bg-white rounded-2xl p-3 border border-purple-100 flex flex-col gap-2">
-          <div class="flex items-start gap-2.5">
-            <div class="w-10 h-10 rounded-full bg-[#EAE3FF] text-[#6338F2] font-extrabold text-xs flex items-center justify-center shrink-0">MS</div>
-            <div class="flex-1">
-              <p class="text-xs font-bold text-slate-900">Marcus Sterling invited you!</p>
-              <p class="text-[11px] text-slate-500 mt-0.5">Skyline Turf Arena &bull; 7:00 PM &bull; Share ₹100</p>
+            <div id="radar-canvas" class="radar-box">
+              <div class="ring" style="inset:25px;"></div>
+              <div class="ring" style="inset:65px;"></div>
+              <div class="ring" style="inset:100px;"></div>
+              <div style="position:absolute;left:50%;top:50%;transform:translate(-50%,-50%);width:12px;height:12px;border-radius:50%;background:var(--primary);box-shadow:0 0 0 6px rgba(99,56,242,0.25);"></div>
             </div>
+            <div class="muted">Click any green (Turf) or blue (Player) blip</div>
           </div>
-          <button onclick="switchScreen('chat')" class="w-full bg-[#EAE3FF] text-[#6338F2] py-1.5 rounded-xl text-[11px] font-bold">Open Team Chat 💬</button>
-        </div>
-      </div>
 
-      <!-- ================= SCREEN 6: TEAM CHAT SCREEN ================= -->
-      <div id="screen-chat" class="screen-view hidden flex-1 flex flex-col bg-[#FAFAFC] overflow-hidden">
-        <div class="bg-gradient-to-r from-[#4C24D8] to-[#6338F2] p-3 text-white flex justify-between items-center">
+          <div class="card">
+            <h3>Radar Results</h3>
+            <div id="radar-list" style="display:flex;flex-direction:column;gap:8px;max-height:330px;overflow-y:auto;"></div>
+          </div>
+        </div>
+      </section>
+
+      <!-- TURFS & BOOKING TAB -->
+      <section id="tab-turfs" class="tab-panel hidden">
+        <div class="between" style="margin-bottom:12px;">
           <div>
-            <h3 class="text-xs font-bold">Weekend Floodlit Turf Clash</h3>
-            <p class="text-[10px] text-purple-100">Skyline Turf &bull; 8/10 Squad &bull; ₹100/player</p>
+            <h2>Explore Grounds & Atomic Slot Booking</h2>
+            <div class="muted">MongoDB `findOneAndUpdate` prevents double bookings across devices</div>
           </div>
-          <button onclick="switchScreen('games')" class="bg-white/20 px-2.5 py-1 rounded-lg text-[10px] font-bold">Roster</button>
-        </div>
-        <div id="sim-chat-feed" class="flex-1 overflow-y-auto no-scrollbar p-3 flex flex-col gap-2.5">
-          <div class="mx-auto bg-[#F2EEFF] border border-purple-100 text-[#6338F2] text-[10px] px-3 py-1 rounded-full font-medium">
-            🎉 Rohan Verma joined! Split updated to ₹100/player.
-          </div>
-          <div class="flex items-end gap-1.5">
-            <div class="w-6 h-6 rounded-full bg-[#EAE3FF] text-[#6338F2] text-[9px] font-bold flex items-center justify-center">MS</div>
-            <div class="bg-white border border-purple-100 rounded-2xl rounded-bl-xs px-3 py-2 max-w-[75%]">
-              <p class="text-[9px] font-bold text-[#656191]">Marcus</p>
-              <p class="text-[11px] text-slate-800">Hey squad! Turf confirmed at 7 PM. Bring turf studs!</p>
-            </div>
-          </div>
-          <div class="flex justify-end">
-            <div class="bg-[#6338F2] text-white rounded-2xl rounded-br-xs px-3 py-2 max-w-[75%]">
-              <p class="text-[11px]">On my way! Split paid ✅</p>
-            </div>
+          <div class="row">
+            <input id="turf-search" placeholder="Search ground or area..." style="width:180px;" oninput="renderTurfs()" />
+            <select id="turf-sport" style="width:130px;" onchange="renderTurfs()">
+              <option value="All">All Sports</option>
+              <option value="Football">Football</option>
+              <option value="Cricket">Cricket</option>
+              <option value="Badminton">Badminton</option>
+              <option value="Tennis">Tennis</option>
+            </select>
+            <input id="turf-date" type="date" style="width:150px;" onchange="renderTurfs()" />
           </div>
         </div>
-        <div class="p-2.5 bg-white border-t border-slate-100 flex items-center gap-2">
-          <input id="sim-chat-input" type="text" placeholder="Message your squad..." class="flex-1 bg-[#FAFAFC] border border-purple-100 rounded-full px-3 py-1.5 text-[11px] outline-none" />
-          <button onclick="sendSimChat()" class="w-8 h-8 rounded-full bg-[#6338F2] text-white text-xs font-bold flex items-center justify-center">➤</button>
-        </div>
-      </div>
+        <div id="turfs-container"></div>
+      </section>
 
-      <!-- Android Material 3 Navigation Bar (Bottom Navigation) -->
-      <div class="h-16 bg-white border-t border-slate-100 px-4 flex items-center justify-between z-30">
-        <button onclick="switchScreen('radar')" class="flex flex-col items-center gap-0.5 text-[#6338F2]">
-          <span class="text-base">📡</span>
-          <span class="text-[10px] font-bold">Radar</span>
-        </button>
-        <button onclick="switchScreen('explore')" class="flex flex-col items-center gap-0.5 text-slate-400 hover:text-[#6338F2]">
-          <span class="text-base">🏟️</span>
-          <span class="text-[10px] font-medium">Turfs</span>
-        </button>
-        <button onclick="switchScreen('games')" class="flex flex-col items-center gap-0.5 text-slate-400 hover:text-[#6338F2]">
-          <span class="text-base">⚽</span>
-          <span class="text-[10px] font-medium">Squads</span>
-        </button>
-        <button onclick="switchScreen('alerts')" class="flex flex-col items-center gap-0.5 text-slate-400 hover:text-[#6338F2]">
-          <span class="text-base">🔔</span>
-          <span class="text-[10px] font-medium">Alerts</span>
-        </button>
-        <button onclick="switchScreen('chat')" class="flex flex-col items-center gap-0.5 text-slate-400 hover:text-[#6338F2]">
-          <span class="text-base">💬</span>
-          <span class="text-[10px] font-medium">Chat</span>
-        </button>
-      </div>
+      <!-- MY BOOKINGS TAB -->
+      <section id="tab-bookings" class="tab-panel hidden">
+        <div class="between" style="margin-bottom:12px;">
+          <div>
+            <h2>My Bookings</h2>
+            <div class="muted">Cancel a reservation to immediately free the slot in MongoDB</div>
+          </div>
+        </div>
+        <div id="bookings-container"></div>
+      </section>
 
-      <!-- Android Gesture Navigation Bar -->
-      <div class="w-28 h-1 bg-slate-400/80 rounded-full mx-auto my-1.5 z-40"></div>
-    </div>
+      <!-- GAMES & CHAT TAB -->
+      <section id="tab-games" class="tab-panel hidden">
+        <div class="between" style="margin-bottom:12px;">
+          <div>
+            <h2>SquadFill Games, Cost Splitting & Live Chat</h2>
+            <div class="muted">Host matches, request to join, approve players, split fees, rate & chat</div>
+          </div>
+          <button class="btn btn-primary btn-sm" onclick="toggleHostForm()">+ Host Match</button>
+        </div>
+
+        <div id="host-game-card" class="card hidden">
+          <h3>Host a New Match</h3>
+          <div class="grid-3">
+            <div><label>Title</label><input id="g-title" placeholder="Sunday Floodlit 7v7" /></div>
+            <div><label>Sport</label><select id="g-sport"><option>Football</option><option>Cricket</option><option>Badminton</option><option>Tennis</option></select></div>
+            <div><label>Facility</label><select id="g-facility"></select></div>
+            <div><label>Date</label><input id="g-date" type="date" /></div>
+            <div><label>Start Time</label><input id="g-start" value="19:00" /></div>
+            <div><label>End Time</label><input id="g-end" value="20:00" /></div>
+            <div><label>Max Players</label><input id="g-max" type="number" value="10" /></div>
+            <div><label>Total Cost (₹)</label><input id="g-cost" type="number" value="1200" /></div>
+            <div><label>Skill Level</label><select id="g-skill"><option>All Levels</option><option selected>Intermediate</option><option>Advanced</option></select></div>
+          </div>
+          <div style="margin-top:8px;"><label>Description</label><input id="g-desc" placeholder="Friendly match, bibs provided!" /></div>
+          <div class="row" style="margin-top:10px;">
+            <button class="btn btn-emerald btn-sm" onclick="createGame()">Publish Match</button>
+            <button class="btn btn-outline btn-sm" onclick="toggleHostForm()">Cancel</button>
+          </div>
+        </div>
+
+        <div class="grid-2">
+          <div id="games-list"></div>
+          <div id="game-detail-panel" class="card">
+            <div class="muted">Select a game on the left to inspect roster, join requests, ratings & team chat.</div>
+          </div>
+        </div>
+      </section>
+
+      <!-- NOTIFICATIONS TAB -->
+      <section id="tab-alerts" class="tab-panel hidden">
+        <div class="between" style="margin-bottom:12px;">
+          <div>
+            <h2>Notifications & Approvals</h2>
+            <div class="muted">Accept/decline join requests and squad invitations</div>
+          </div>
+          <button class="btn btn-soft btn-sm" onclick="markAllRead()">Mark All Read</button>
+        </div>
+        <div id="alerts-container"></div>
+      </section>
+
+      <!-- OWNER PORTAL TAB -->
+      <section id="tab-owner" class="tab-panel hidden">
+        <div class="between" style="margin-bottom:12px;">
+          <div>
+            <h2>Facility Owner Portal</h2>
+            <div class="muted">Add grounds, generate 7-day slots, block maintenance slots, manage reservations</div>
+          </div>
+        </div>
+        <div id="owner-container"></div>
+      </section>
+
+      <!-- PROFILE TAB -->
+      <section id="tab-profile" class="tab-panel hidden">
+        <div class="between" style="margin-bottom:12px;">
+          <div>
+            <h2>Profile & Reliability Score</h2>
+            <div class="muted">40% Attendance + 40% Teammate Rating + 20% Experience</div>
+          </div>
+        </div>
+        <div id="profile-container"></div>
+      </section>
+    </main>
   </div>
+
+  <div id="toast" class="toast"></div>
 
   <script>
-    function switchScreen(screenName) {
-      document.querySelectorAll('.screen-view').forEach(el => el.classList.add('hidden'));
-      const active = document.getElementById(`screen-${screenName}`);
-      if (active) active.classList.remove('hidden');
+    const state = {
+      user: JSON.parse(localStorage.getItem('playloop_user') || 'null'),
+      players: [],
+      facilities: [],
+      slots: [],
+      bookings: [],
+      games: [],
+      gameMembers: [],
+      notifications: [],
+      ratings: [],
+      chatMessages: [],
+      selectedGameId: null,
+      radarFilter: 'ALL',
+      radarData: { facilities: [], players: [] },
+      activeTab: 'auth',
+      chatPollTimer: null
+    };
 
-      // Update Toolbar buttons
-      ['auth', 'radar', 'explore', 'games', 'alerts', 'chat'].forEach(name => {
-        const btn = document.getElementById(`nav-btn-${name}`);
-        if (btn) {
-          if (name === screenName) {
-            btn.className = "px-2 py-1 rounded-md font-medium bg-[#6338F2] text-white shadow-sm transition";
-          } else {
-            btn.className = "px-2 py-1 rounded-md font-medium text-[var(--muted-foreground,#94a3b8)] hover:text-white transition";
-          }
-        }
+    function toast(msg, isErr = false) {
+      const el = document.getElementById('toast');
+      el.textContent = msg;
+      el.style.background = isErr ? '#991b1b' : '#0f172a';
+      el.style.display = 'block';
+      clearTimeout(toast._t);
+      toast._t = setTimeout(() => { el.style.display = 'none'; }, 3600);
+    }
+
+    async function api(path, options = {}) {
+      const res = await fetch(path, {
+        headers: { 'Content-Type': 'application/json', ...(options.headers || {}) },
+        ...options
       });
+      const data = await res.json().catch(() => ({}));
+      if (!res.ok) throw new Error(data.error || `Request failed (${res.status})`);
+      return data;
     }
 
-    function setRadarMode(mode) {
-      const placesBtn = document.getElementById('radar-mode-places');
-      const friendsBtn = document.getElementById('radar-mode-friends');
-
-      if (mode === 'places') {
-        placesBtn.className = "flex-1 py-1.5 rounded-lg font-bold bg-white text-[#6338F2] shadow-2xs flex items-center justify-center gap-1.5 transition";
-        friendsBtn.className = "flex-1 py-1.5 rounded-lg font-semibold text-slate-600 flex items-center justify-center gap-1.5 transition";
-        selectGround('Skyline Turf Arena', 'Football &bull; 7v7', '850m away', '₹900/hr', '4.9');
-      } else {
-        friendsBtn.className = "flex-1 py-1.5 rounded-lg font-bold bg-white text-[#6338F2] shadow-2xs flex items-center justify-center gap-1.5 transition";
-        placesBtn.className = "flex-1 py-1.5 rounded-lg font-semibold text-slate-600 flex items-center justify-center gap-1.5 transition";
-        selectPlayer('Marcus Sterling', 'Striker &bull; Football', '350m away', 'Pro Teammate', '4.9');
+    async function checkHealth() {
+      const dot = document.getElementById('db-dot');
+      const txt = document.getElementById('db-status');
+      try {
+        const h = await api('/api/health');
+        dot.className = 'dot ' + (h.ok ? 'ok' : 'err');
+        txt.textContent = h.ok ? `MongoDB: ${h.database} (${h.mongoState})` : 'MongoDB disconnected';
+      } catch (e) {
+        dot.className = 'dot err';
+        txt.textContent = 'Backend unreachable';
       }
     }
 
-    function selectGround(name, details, dist, price, rating) {
-      document.getElementById('radar-card-icon').innerText = '🏟️';
-      document.getElementById('radar-card-title').innerText = name;
-      document.getElementById('radar-card-badge').className = "px-1.5 py-0.5 rounded text-[9px] font-bold bg-emerald-50 text-emerald-600";
-      document.getElementById('radar-card-badge').innerText = "LIVE";
-      document.getElementById('radar-card-sub').innerHTML = `${details} &bull; ${dist}`;
-      document.getElementById('radar-card-price').innerText = price;
-      document.getElementById('radar-card-btn').innerText = "Book Slot";
-      document.getElementById('radar-card-btn').onclick = () => switchScreen('explore');
-    }
-
-    function selectPlayer(name, sports, dist, rank, rating) {
-      document.getElementById('radar-card-icon').innerText = '👤';
-      document.getElementById('radar-card-title').innerText = name;
-      document.getElementById('radar-card-badge').className = "px-1.5 py-0.5 rounded text-[9px] font-bold bg-sky-50 text-sky-600";
-      document.getElementById('radar-card-badge').innerText = rank;
-      document.getElementById('radar-card-sub').innerHTML = `${sports} &bull; ${dist}`;
-      document.getElementById('radar-card-price').innerText = "⭐ " + rating;
-      document.getElementById('radar-card-btn').innerText = "Invite to Match";
-      document.getElementById('radar-card-btn').onclick = () => alert(`Invitation sent to ${name}! In-app notification delivered.`);
-    }
-
-    function triggerRadarPulse() {
-      alert("Radar Scanned! MongoDB geospatial query returned 8 grounds and 12 athletes nearby.");
-    }
-
-    function bookSlotBtn(btn, time) {
-      btn.innerText = `${time} (Reserved!)`;
-      btn.className = "py-1.5 rounded-lg bg-emerald-500 text-white text-[10px] font-bold";
-      alert(`Slot booked successfully for ${time}! Stored in MongoDB & locked against double-booking.`);
-    }
-
-    function joinMatch(btn) {
-      btn.innerText = "Joined! (Confirmed)";
-      btn.className = "w-full bg-emerald-500 text-white py-2 rounded-xl text-xs font-bold";
-      alert("You have joined the match roster! Teammates notified via in-app alerts.");
-    }
-
-    function createGamePrompt() {
-      const sport = prompt("Enter sport for game:", "Football 7v7");
-      if (sport) {
-        alert(`Match created for ${sport}! Registered in MongoDB and open for nearby athletes on the Radar.`);
+    async function syncAll(silent = false) {
+      try {
+        const uid = state.user?.id || '';
+        const data = await api(`/api/sync${uid ? `?userId=${encodeURIComponent(uid)}` : ''}`);
+        if (data.currentUser) {
+          state.user = data.currentUser;
+          localStorage.setItem('playloop_user', JSON.stringify(state.user));
+        }
+        state.players = data.players || [];
+        state.facilities = data.facilities || [];
+        state.slots = data.slots || [];
+        state.bookings = data.bookings || [];
+        state.games = data.games || [];
+        state.gameMembers = data.gameMembers || [];
+        state.notifications = data.notifications || [];
+        state.ratings = data.ratings || [];
+        state.chatMessages = data.chatMessages || [];
+        if (!state.selectedGameId && state.games.length) {
+          state.selectedGameId = state.games[0].id;
+        }
+        renderAll();
+        if (!silent) toast('Synced with MongoDB Atlas');
+      } catch (e) {
+        if (!silent) toast(e.message, true);
       }
     }
 
-    function showComingSoon(provider) {
-      alert(`${provider} login is under development. Please use your Email and Password or instant Email OTP!`);
+    function switchTab(tab) {
+      state.activeTab = tab;
+      document.querySelectorAll('.tab-panel').forEach(el => el.classList.add('hidden'));
+      document.getElementById(`tab-${tab}`)?.classList.remove('hidden');
+      document.querySelectorAll('.nav-btn').forEach(b => {
+        b.classList.toggle('active', b.dataset.tab === tab);
+      });
+      if (tab === 'radar') scanRadar();
+      if (tab === 'games') startChatPolling();
+      else stopChatPolling();
+      renderAll();
     }
 
-    function acceptRequest(id) {
-      document.getElementById(id).innerHTML = `<div class="col-span-2 flex justify-between items-center bg-emerald-50 text-emerald-700 px-3 py-1.5 rounded-xl text-[11px] font-bold"><span>✓ Accepted &bull; Added to Squad</span><button onclick="switchScreen('chat')" class="text-[#6338F2] underline">Open Chat</button></div>`;
+    function startChatPolling() {
+      stopChatPolling();
+      state.chatPollTimer = setInterval(() => {
+        if (state.activeTab === 'games' && state.selectedGameId) {
+          syncAll(true);
+        }
+      }, 4000);
     }
 
-    function declineRequest(id) {
-      document.getElementById(id).innerHTML = `<div class="col-span-2 text-center bg-slate-100 text-slate-500 px-3 py-1.5 rounded-xl text-[11px] font-medium">Request Declined</div>`;
+    function stopChatPolling() {
+      if (state.chatPollTimer) {
+        clearInterval(state.chatPollTimer);
+        state.chatPollTimer = null;
+      }
     }
 
-    function sendSimChat() {
-      const inp = document.getElementById('sim-chat-input');
-      const val = inp.value.trim();
-      if (!val) return;
-      const feed = document.getElementById('sim-chat-feed');
-      feed.innerHTML += `<div class="flex justify-end"><div class="bg-[#6338F2] text-white rounded-2xl rounded-br-xs px-3 py-2 max-w-[75%]"><p class="text-[11px]">${val}</p></div></div>`;
-      inp.value = '';
-      feed.scrollTop = feed.scrollHeight;
+    // AUTH
+    async function quickLogin(identity, password) {
+      document.getElementById('login-id').value = identity;
+      document.getElementById('login-pass').value = password;
+      await doLogin();
     }
+
+    async function doLogin() {
+      try {
+        const identity = document.getElementById('login-id').value.trim();
+        const password = document.getElementById('login-pass').value;
+        const res = await api('/api/auth/login', {
+          method: 'POST',
+          body: JSON.stringify({ identity, password })
+        });
+        state.user = res.user;
+        localStorage.setItem('playloop_user', JSON.stringify(state.user));
+        await syncAll(true);
+        toast(`Signed in as ${state.user.displayName} (${state.user.role})`);
+        switchTab(state.user.role === 'OWNER' ? 'owner' : 'turfs');
+      } catch (e) { toast(e.message, true); }
+    }
+
+    async function checkUsername() {
+      const u = document.getElementById('reg-username').value.trim();
+      const msg = document.getElementById('username-check-msg');
+      if (!u) { msg.textContent = 'Enter a username'; return; }
+      try {
+        const res = await api(`/api/auth/check-username/${encodeURIComponent(u)}`);
+        msg.textContent = res.available ? `✓ @${u} is available` : `✕ @${u} is already taken`;
+        msg.style.color = res.available ? '#047857' : '#b91c1c';
+      } catch (e) { msg.textContent = e.message; }
+    }
+
+    async function doRegister() {
+      try {
+        const res = await api('/api/auth/register', {
+          method: 'POST',
+          body: JSON.stringify({
+            displayName: document.getElementById('reg-name').value,
+            username: document.getElementById('reg-username').value,
+            email: document.getElementById('reg-email').value,
+            role: document.getElementById('reg-role').value,
+            skillLevel: document.getElementById('reg-skill').value,
+            preferredSports: document.getElementById('reg-sports').value.split(',').map(s => s.trim()),
+            password: document.getElementById('reg-pass').value
+          })
+        });
+        state.user = res.user;
+        localStorage.setItem('playloop_user', JSON.stringify(state.user));
+        await syncAll(true);
+        toast(`Account created: @${state.user.username}`);
+        switchTab(state.user.role === 'OWNER' ? 'owner' : 'turfs');
+      } catch (e) { toast(e.message, true); }
+    }
+
+    async function sendOtp() {
+      try {
+        const email = document.getElementById('otp-email').value.trim();
+        const res = await api('/api/auth/send-otp', { method: 'POST', body: JSON.stringify({ email }) });
+        toast(res.message);
+      } catch (e) { toast(e.message, true); }
+    }
+
+    async function verifyOtp() {
+      try {
+        const email = document.getElementById('otp-email').value.trim();
+        const code = document.getElementById('otp-code').value.trim();
+        const res = await api('/api/auth/verify-otp', { method: 'POST', body: JSON.stringify({ email, code }) });
+        state.user = res.user;
+        localStorage.setItem('playloop_user', JSON.stringify(state.user));
+        await syncAll(true);
+        toast(`Verified & signed in as ${state.user.displayName}`);
+        switchTab('turfs');
+      } catch (e) { toast(e.message, true); }
+    }
+
+    function logout() {
+      state.user = null;
+      localStorage.removeItem('playloop_user');
+      state.bookings = [];
+      state.notifications = [];
+      renderAll();
+      switchTab('auth');
+      toast('Signed out');
+    }
+
+    // RADAR
+    async function scanRadar() {
+      try {
+        const lat = state.user?.latitude || 12.9716;
+        const lon = state.user?.longitude || 77.5946;
+        const res = await api(`/api/radar/nearby?lat=${lat}&lon=${lon}&maxDistance=10000`);
+        state.radarData = res.data || { facilities: [], players: [] };
+        renderRadar();
+      } catch (e) { toast(e.message, true); }
+    }
+
+    function setRadarFilter(f) {
+      state.radarFilter = f;
+      renderRadar();
+    }
+
+    async function toggleLocationSharing() {
+      if (!state.user) return toast('Sign in first', true);
+      try {
+        const next = !state.user.locationSharingEnabled;
+        const res = await api('/api/radar/location', {
+          method: 'POST',
+          body: JSON.stringify({
+            userId: state.user.id,
+            latitude: state.user.latitude,
+            longitude: state.user.longitude,
+            area: state.user.locationArea,
+            enabled: next
+          })
+        });
+        state.user = res.user;
+        localStorage.setItem('playloop_user', JSON.stringify(state.user));
+        await scanRadar();
+        toast(next ? 'Radar visibility ON' : 'Radar visibility OFF');
+      } catch (e) { toast(e.message, true); }
+    }
+
+    async function invitePlayer(targetUserId, name) {
+      if (!state.user) return toast('Sign in first', true);
+      const game = state.games.find(g => g.status === 'OPEN');
+      if (!game) return toast('Create or have an OPEN game first', true);
+      try {
+        await api('/api/games/invite', {
+          method: 'POST',
+          body: JSON.stringify({
+            gameId: game.id,
+            targetUserId,
+            inviterName: state.user.displayName,
+            inviterId: state.user.id
+          })
+        });
+        toast(`Invited ${name} to '${game.title}'!`);
+      } catch (e) { toast(e.message, true); }
+    }
+
+    // BOOKING
+    async function bookSlot(slotId) {
+      if (!state.user) return toast('Sign in first to book a slot', true);
+      try {
+        const res = await api('/api/facilities/book', {
+          method: 'POST',
+          body: JSON.stringify({ slotId, userId: state.user.id, userName: state.user.displayName })
+        });
+        await syncAll(true);
+        toast(`Booked! Ref: ${res.booking.bookingReference}`);
+      } catch (e) { toast(e.message, true); }
+    }
+
+    async function cancelBooking(bookingId) {
+      try {
+        await api(`/api/facilities/bookings/${encodeURIComponent(bookingId)}/cancel`, { method: 'POST', body: '{}' });
+        await syncAll(true);
+        toast('Booking cancelled and slot freed');
+      } catch (e) { toast(e.message, true); }
+    }
+
+    // GAMES & CHAT
+    function toggleHostForm() {
+      document.getElementById('host-game-card').classList.toggle('hidden');
+    }
+
+    async function createGame() {
+      if (!state.user) return toast('Sign in first', true);
+      const facId = document.getElementById('g-facility').value;
+      const fac = state.facilities.find(f => f.id === facId);
+      try {
+        const res = await api('/api/games', {
+          method: 'POST',
+          body: JSON.stringify({
+            creatorId: state.user.id,
+            creatorName: state.user.displayName,
+            creatorSkillLevel: state.user.skillLevel,
+            facilityId: fac?.id || null,
+            facilityName: fac?.name || 'Custom Ground',
+            sport: document.getElementById('g-sport').value,
+            title: document.getElementById('g-title').value || 'Evening Friendly Match',
+            date: document.getElementById('g-date').value || defaultDate(),
+            startTime: document.getElementById('g-start').value,
+            endTime: document.getElementById('g-end').value,
+            maxPlayers: Number(document.getElementById('g-max').value) || 10,
+            totalCostPaise: (Number(document.getElementById('g-cost').value) || 1000) * 100,
+            skillLevel: document.getElementById('g-skill').value,
+            description: document.getElementById('g-desc').value
+          })
+        });
+        state.selectedGameId = res.game.id;
+        toggleHostForm();
+        await syncAll(true);
+        toast(`Created '${res.game.title}'`);
+      } catch (e) { toast(e.message, true); }
+    }
+
+    async function joinGame(gameId) {
+      if (!state.user) return toast('Sign in first', true);
+      try {
+        await api(`/api/games/${encodeURIComponent(gameId)}/join`, {
+          method: 'POST',
+          body: JSON.stringify({
+            userId: state.user.id,
+            userName: state.user.displayName,
+            skillLevel: state.user.skillLevel,
+            reliabilityScore: state.user.reliabilityScore
+          })
+        });
+        await syncAll(true);
+        toast('Join request sent to organizer!');
+      } catch (e) { toast(e.message, true); }
+    }
+
+    async function respondJoin(gameId, memberUserId, accept) {
+      if (!state.user) return;
+      try {
+        await api(`/api/games/${encodeURIComponent(gameId)}/requests/${encodeURIComponent(memberUserId)}/respond`, {
+          method: 'POST',
+          body: JSON.stringify({ accept, responderUserId: state.user.id })
+        });
+        await syncAll(true);
+        toast(accept ? 'Player approved & cost split updated!' : 'Request declined');
+      } catch (e) { toast(e.message, true); }
+    }
+
+    async function togglePayment(gameId, userId, nextPaid) {
+      try {
+        await api(`/api/games/${encodeURIComponent(gameId)}/members/${encodeURIComponent(userId)}/payment`, {
+          method: 'PATCH',
+          body: JSON.stringify({ isPaid: nextPaid })
+        });
+        await syncAll(true);
+        toast('Payment status updated');
+      } catch (e) { toast(e.message, true); }
+    }
+
+    async function leaveGame(gameId) {
+      if (!state.user) return;
+      try {
+        await api(`/api/games/${encodeURIComponent(gameId)}/leave`, {
+          method: 'POST',
+          body: JSON.stringify({ userId: state.user.id })
+        });
+        await syncAll(true);
+        toast('Left match');
+      } catch (e) { toast(e.message, true); }
+    }
+
+    async function completeGame(gameId) {
+      if (!state.user) return;
+      try {
+        await api(`/api/games/${encodeURIComponent(gameId)}/complete`, {
+          method: 'POST',
+          body: JSON.stringify({ requesterId: state.user.id })
+        });
+        await syncAll(true);
+        toast('Match marked COMPLETED!');
+      } catch (e) { toast(e.message, true); }
+    }
+
+    async function sendChat(gameId) {
+      if (!state.user) return toast('Sign in first', true);
+      const inp = document.getElementById('chat-msg-input');
+      const text = inp.value.trim();
+      if (!text) return;
+      try {
+        await api(`/api/games/${encodeURIComponent(gameId)}/chat`, {
+          method: 'POST',
+          body: JSON.stringify({ senderId: state.user.id, senderName: state.user.displayName, messageText: text })
+        });
+        inp.value = '';
+        await syncAll(true);
+      } catch (e) { toast(e.message, true); }
+    }
+
+    async function submitRating(gameId, toUserId, toUserName) {
+      if (!state.user) return toast('Sign in first', true);
+      const stars = Number(prompt(`Rate ${toUserName} (1-5 stars):`, '5'));
+      if (!stars || stars < 1 || stars > 5) return;
+      const feedback = prompt('Short feedback:', 'Great teammate!') || '';
+      try {
+        await api(`/api/games/${encodeURIComponent(gameId)}/ratings`, {
+          method: 'POST',
+          body: JSON.stringify({
+            fromUserId: state.user.id,
+            toUserId,
+            toUserName,
+            skillStars: stars,
+            punctualityStars: stars,
+            sportsmanshipStars: stars,
+            feedback
+          })
+        });
+        await syncAll(true);
+        toast(`Rated ${toUserName} ${stars}★!`);
+      } catch (e) { toast(e.message, true); }
+    }
+
+    // NOTIFICATIONS
+    async function respondInvite(notifId, gameId, accept) {
+      if (!state.user) return;
+      try {
+        await api(`/api/games/invitations/${encodeURIComponent(notifId)}/respond`, {
+          method: 'POST',
+          body: JSON.stringify({
+            userId: state.user.id,
+            userName: state.user.displayName,
+            skillLevel: state.user.skillLevel,
+            accept,
+            gameId
+          })
+        });
+        await syncAll(true);
+        toast(accept ? 'Joined match!' : 'Invitation declined');
+      } catch (e) { toast(e.message, true); }
+    }
+
+    async function markRead(id) {
+      await api(`/api/notifications/${encodeURIComponent(id)}/read`, { method: 'PATCH' });
+      await syncAll(true);
+    }
+
+    async function markAllRead() {
+      if (!state.user) return;
+      await api(`/api/notifications/read-all/${encodeURIComponent(state.user.id)}`, { method: 'PATCH' });
+      await syncAll(true);
+      toast('All notifications marked read');
+    }
+
+    // OWNER PORTAL
+    async function addFacility() {
+      if (!state.user) return;
+      try {
+        const dates = next7Dates();
+        await api('/api/facilities', {
+          method: 'POST',
+          body: JSON.stringify({
+            facility: {
+              ownerId: state.user.id,
+              name: document.getElementById('own-name').value || 'New Turf Arena',
+              sports: document.getElementById('own-sports').value || 'Football,Cricket',
+              address: document.getElementById('own-addr').value || 'MG Road',
+              area: document.getElementById('own-area').value || 'Bangalore',
+              pricePerHourPaise: (Number(document.getElementById('own-price').value) || 1000) * 100,
+              openTime: document.getElementById('own-open').value || '06:00',
+              closeTime: document.getElementById('own-close').value || '22:00',
+              description: document.getElementById('own-desc').value || 'Quality turf ground',
+              isIndoor: document.getElementById('own-indoor').checked
+            },
+            dates
+          })
+        });
+        await syncAll(true);
+        toast('Facility registered with 7 days of slots!');
+      } catch (e) { toast(e.message, true); }
+    }
+
+    async function deleteFacility(id) {
+      if (!confirm('Delete this facility and its slots?')) return;
+      try {
+        await api(`/api/facilities/${encodeURIComponent(id)}`, { method: 'DELETE' });
+        await syncAll(true);
+        toast('Facility deleted');
+      } catch (e) { toast(e.message, true); }
+    }
+
+    async function toggleBlockSlot(slotId, blocked) {
+      try {
+        await api(`/api/facilities/slots/${encodeURIComponent(slotId)}/block`, {
+          method: 'PATCH',
+          body: JSON.stringify({ blocked })
+        });
+        await syncAll(true);
+        toast(blocked ? 'Slot blocked for maintenance' : 'Slot restored');
+      } catch (e) { toast(e.message, true); }
+    }
+
+    async function updateBookingStatus(bookingId, status) {
+      if (!state.user) return;
+      try {
+        await api(`/api/facilities/bookings/${encodeURIComponent(bookingId)}/status`, {
+          method: 'PATCH',
+          body: JSON.stringify({ status, ownerId: state.user.id })
+        });
+        await syncAll(true);
+        toast(`Booking marked ${status}`);
+      } catch (e) { toast(e.message, true); }
+    }
+
+    async function saveProfile() {
+      if (!state.user) return;
+      try {
+        const res = await api(`/api/auth/users/${encodeURIComponent(state.user.id)}`, {
+          method: 'PUT',
+          body: JSON.stringify({
+            displayName: document.getElementById('prof-name').value,
+            locationArea: document.getElementById('prof-area').value,
+            preferredSports: document.getElementById('prof-sports').value,
+            skillLevel: document.getElementById('prof-skill').value
+          })
+        });
+        state.user = res.user;
+        localStorage.setItem('playloop_user', JSON.stringify(state.user));
+        await syncAll(true);
+        toast('Profile saved to MongoDB!');
+      } catch (e) { toast(e.message, true); }
+    }
+
+    // HELPERS & RENDERERS
+    function defaultDate() {
+      return state.slots[0]?.date || new Date().toISOString().slice(0, 10);
+    }
+
+    function next7Dates() {
+      const out = [];
+      const now = new Date();
+      for (let i = 0; i < 7; i++) {
+        const d = new Date(now);
+        d.setDate(now.getDate() + i);
+        out.push(d.toISOString().slice(0, 10));
+      }
+      return out;
+    }
+
+    function esc(s) {
+      return String(s ?? '').replace(/[&<>"']/g, c => ({ '&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;' }[c]));
+    }
+
+    function renderAll() {
+      // Sidebar user summary & badge
+      const u = state.user;
+      document.getElementById('user-summary-name').textContent = u ? `${u.displayName} (@${u.username})` : 'Not signed in';
+      document.getElementById('user-summary-role').textContent = u ? `${u.role} • Reliability ${u.reliabilityScore}%` : 'Go to Auth tab to sign in';
+      document.getElementById('logout-btn').classList.toggle('hidden', !u);
+
+      const unread = state.notifications.filter(n => !n.isRead).length;
+      const badge = document.getElementById('notif-badge');
+      badge.textContent = unread;
+      badge.classList.toggle('hidden', unread === 0);
+
+      // Facility dropdown in Host Game
+      const facSel = document.getElementById('g-facility');
+      if (facSel) {
+        facSel.innerHTML = state.facilities.map(f => `<option value="${esc(f.id)}">${esc(f.name)}</option>`).join('');
+      }
+      const turfDate = document.getElementById('turf-date');
+      if (turfDate && !turfDate.value) turfDate.value = defaultDate();
+      const gDate = document.getElementById('g-date');
+      if (gDate && !gDate.value) gDate.value = defaultDate();
+
+      renderRadar();
+      renderTurfs();
+      renderBookings();
+      renderGames();
+      renderAlerts();
+      renderOwner();
+      renderProfile();
+    }
+
+    function renderRadar() {
+      const locBtn = document.getElementById('toggle-loc-btn');
+      if (locBtn) locBtn.textContent = `Location Sharing: ${state.user?.locationSharingEnabled ? 'ON' : 'OFF'}`;
+
+      const canvas = document.getElementById('radar-canvas');
+      const list = document.getElementById('radar-list');
+      if (!canvas || !list) return;
+
+      canvas.querySelectorAll('.blip').forEach(b => b.remove());
+      const facs = state.radarFilter === 'PLAYERS' ? [] : (state.radarData.facilities || []);
+      const pls = state.radarFilter === 'FACILITIES' ? [] : (state.radarData.players || []).filter(p => p.id !== state.user?.id);
+
+      const items = [
+        ...facs.map((f, i) => ({ kind: 'fac', item: f, angle: (i * 110 + 30) % 360, r: 55 + (i % 3) * 25 })),
+        ...pls.map((p, i) => ({ kind: 'player', item: p, angle: (i * 95 + 160) % 360, r: 45 + (i % 3) * 28 }))
+      ];
+
+      items.forEach(({ kind, item, angle, r }) => {
+        const rad = angle * Math.PI / 180;
+        const x = 130 + r * Math.cos(rad);
+        const y = 130 + r * Math.sin(rad);
+        const b = document.createElement('div');
+        b.className = `blip ${kind}`;
+        b.style.left = `${x}px`;
+        b.style.top = `${y}px`;
+        b.title = kind === 'fac' ? item.name : item.displayName;
+        b.textContent = kind === 'fac' ? '🏟️' : item.displayName.split(' ').map(w => w[0]).join('').slice(0,2);
+        b.onclick = () => {
+          if (kind === 'fac') switchTab('turfs');
+          else invitePlayer(item.id, item.displayName);
+        };
+        canvas.appendChild(b);
+      });
+
+      list.innerHTML = [
+        ...facs.map(f => `
+          <div class="between" style="padding:8px;border:1px solid var(--border);border-radius:10px;">
+            <div>
+              <div style="font-weight:700;font-size:13px;">🏟️ ${esc(f.name)}</div>
+              <div class="muted">${esc(f.sports)} • ${esc(f.area)} • ₹${Math.floor(f.pricePerHourPaise/100)}/hr</div>
+            </div>
+            <button class="btn btn-primary btn-sm" onclick="switchTab('turfs')">Book</button>
+          </div>
+        `),
+        ...pls.map(p => `
+          <div class="between" style="padding:8px;border:1px solid var(--border);border-radius:10px;">
+            <div>
+              <div style="font-weight:700;font-size:13px;">👤 ${esc(p.displayName)} (@${esc(p.username)})</div>
+              <div class="muted">${esc(p.preferredSports)} • ${esc(p.skillLevel)} • ${p.reliabilityScore}% Reliable</div>
+            </div>
+            <button class="btn btn-soft btn-sm" onclick="invitePlayer('${esc(p.id)}','${esc(p.displayName)}')">Invite</button>
+          </div>
+        `)
+      ].join('') || '<div class="muted">No items found in range. Click Scan Radar.</div>';
+    }
+
+    function renderTurfs() {
+      const box = document.getElementById('turfs-container');
+      if (!box) return;
+      const q = (document.getElementById('turf-search')?.value || '').toLowerCase();
+      const sport = document.getElementById('turf-sport')?.value || 'All';
+      const date = document.getElementById('turf-date')?.value || defaultDate();
+
+      const filtered = state.facilities.filter(f => {
+        const matchQ = !q || f.name.toLowerCase().includes(q) || f.area.toLowerCase().includes(q);
+        const matchS = sport === 'All' || f.sports.toLowerCase().includes(sport.toLowerCase());
+        return matchQ && matchS;
+      });
+
+      box.innerHTML = filtered.map(f => {
+        const facSlots = state.slots.filter(s => s.facilityId === f.id && s.date === date);
+        return `
+          <div class="card">
+            <div class="between">
+              <div>
+                <h3>${esc(f.name)} ${f.isIndoor ? '<span class="chip">Indoor</span>' : ''}</h3>
+                <div class="muted">${esc(f.address)} • ${esc(f.sports)} • ★ ${f.rating}</div>
+              </div>
+              <div style="font-weight:900;color:var(--primary);font-size:16px;">₹${Math.floor(f.pricePerHourPaise/100)}/hr</div>
+            </div>
+            <div class="muted" style="margin-top:6px;">${esc(f.description)}</div>
+            <div style="margin-top:10px;font-size:12px;font-weight:700;">Slots for ${esc(date)}:</div>
+            <div class="slot-grid">
+              ${facSlots.map(s => {
+                const cls = s.isBooked ? 'booked' : s.isBlocked ? 'blocked' : '';
+                const label = s.isBooked ? `${s.startTime} (Booked)` : s.isBlocked ? `${s.startTime} (Maint)` : `${s.startTime}–${s.endTime}`;
+                return `<button class="slot-btn ${cls}" ${(s.isBooked || s.isBlocked) ? 'disabled' : ''} onclick="bookSlot('${esc(s.id)}')">${esc(label)}</button>`;
+              }).join('') || '<div class="muted">No slots generated for this date.</div>'}
+            </div>
+          </div>
+        `;
+      }).join('') || '<div class="card muted">No matching facilities found.</div>';
+    }
+
+    function renderBookings() {
+      const box = document.getElementById('bookings-container');
+      if (!box) return;
+      if (!state.user) { box.innerHTML = '<div class="card muted">Sign in to view your bookings.</div>'; return; }
+      const mine = state.bookings.filter(b => b.userId === state.user.id);
+      box.innerHTML = mine.map(b => `
+        <div class="card between">
+          <div>
+            <div class="row">
+              <strong style="font-size:14px;">${esc(b.facilityName)}</strong>
+              <span class="chip ${b.status === 'CONFIRMED' ? 'ok' : b.status === 'CANCELLED' ? 'err' : ''}">${esc(b.status)}</span>
+            </div>
+            <div class="muted" style="margin-top:4px;">Ref: <strong>${esc(b.bookingReference)}</strong> • ${esc(b.date)} (${esc(b.startTime)}–${esc(b.endTime)}) • ₹${Math.floor(b.totalAmountPaise/100)}</div>
+          </div>
+          ${b.status === 'CONFIRMED' ? `<button class="btn btn-danger btn-sm" onclick="cancelBooking('${esc(b.id)}')">Cancel Booking</button>` : ''}
+        </div>
+      `).join('') || '<div class="card muted">No bookings yet. Book a slot in the Turfs tab!</div>';
+    }
+
+    function renderGames() {
+      const list = document.getElementById('games-list');
+      const detail = document.getElementById('game-detail-panel');
+      if (!list || !detail) return;
+
+      list.innerHTML = state.games.map(g => {
+        const split = Math.floor(g.totalCostPaise / Math.max(1, g.confirmedPlayersCount) / 100);
+        const active = g.id === state.selectedGameId;
+        return `
+          <div class="card" style="cursor:pointer;border-color:${active ? 'var(--primary)' : 'var(--border)'};" onclick="state.selectedGameId='${esc(g.id)}';renderGames();">
+            <div class="between">
+              <span class="chip ${g.status==='COMPLETED' ? 'ok' : g.status==='FULL' ? 'warn' : ''}">${esc(g.sport)} • ${esc(g.status)}</span>
+              <strong style="color:var(--primary);">₹${split}/player</strong>
+            </div>
+            <h3 style="margin-top:6px;">${esc(g.title)}</h3>
+            <div class="muted">${esc(g.facilityName)} • ${esc(g.date)} ${esc(g.startTime)} • ${g.confirmedPlayersCount}/${g.maxPlayers} players</div>
+          </div>
+        `;
+      }).join('') || '<div class="card muted">No games yet.</div>';
+
+      const g = state.games.find(x => x.id === state.selectedGameId);
+      if (!g) { detail.innerHTML = '<div class="muted">Select a game to inspect.</div>'; return; }
+
+      const members = state.gameMembers.filter(m => m.gameId === g.id);
+      const accepted = members.filter(m => m.requestStatus === 'ACCEPTED');
+      const pending = members.filter(m => m.requestStatus === 'PENDING');
+      const myMember = members.find(m => m.userId === state.user?.id);
+      const isCreator = state.user?.id === g.creatorId;
+      const chats = state.chatMessages.filter(c => c.gameId === g.id);
+
+      detail.innerHTML = `
+        <div class="between">
+          <div>
+            <h3>${esc(g.title)}</h3>
+            <div class="muted">Host: ${esc(g.creatorName)} • Total ₹${Math.floor(g.totalCostPaise/100)}</div>
+          </div>
+          <div class="row">
+            ${!myMember && g.status === 'OPEN' ? `<button class="btn btn-primary btn-sm" onclick="joinGame('${esc(g.id)}')">Request to Join</button>` : ''}
+            ${myMember && myMember.role !== 'CREATOR' ? `<button class="btn btn-danger btn-sm" onclick="leaveGame('${esc(g.id)}')">Leave</button>` : ''}
+            ${isCreator && g.status !== 'COMPLETED' ? `<button class="btn btn-emerald btn-sm" onclick="completeGame('${esc(g.id)}')">Mark Completed</button>` : ''}
+          </div>
+        </div>
+
+        ${isCreator && pending.length ? `
+          <div style="margin-top:12px;">
+            <strong style="font-size:12px;">Pending Join Requests (${pending.length})</strong>
+            ${pending.map(m => `
+              <div class="between" style="margin-top:6px;padding:8px;background:#f5f3ff;border-radius:10px;">
+                <span style="font-size:12px;font-weight:700;">${esc(m.userName)} (${esc(m.skillLevel)})</span>
+                <div class="row">
+                  <button class="btn btn-primary btn-sm" onclick="respondJoin('${esc(g.id)}','${esc(m.userId)}',true)">Accept</button>
+                  <button class="btn btn-outline btn-sm" onclick="respondJoin('${esc(g.id)}','${esc(m.userId)}',false)">Decline</button>
+                </div>
+              </div>
+            `).join('')}
+          </div>
+        ` : ''}
+
+        <div style="margin-top:12px;">
+          <strong style="font-size:12px;">Accepted Squad & Cost Split (${accepted.length}/${g.maxPlayers})</strong>
+          ${accepted.map(m => `
+            <div class="between" style="margin-top:6px;padding:7px 10px;border:1px solid var(--border);border-radius:10px;">
+              <div>
+                <strong style="font-size:12px;">${esc(m.userName)}</strong> <span class="muted">(${esc(m.role)}) • ₹${Math.floor(m.paidPaise/100)}</span>
+              </div>
+              <div class="row">
+                <button class="btn btn-sm ${m.paymentStatus==='PAID' ? 'btn-emerald' : 'btn-outline'}" onclick="togglePayment('${esc(g.id)}','${esc(m.userId)}',${m.paymentStatus!=='PAID'})">${esc(m.paymentStatus)}</button>
+                ${state.user && m.userId !== state.user.id ? `<button class="btn btn-soft btn-sm" onclick="submitRating('${esc(g.id)}','${esc(m.userId)}','${esc(m.userName)}')">★ Rate</button>` : ''}
+              </div>
+            </div>
+          `).join('')}
+        </div>
+
+        <div style="margin-top:14px;">
+          <strong style="font-size:12px;">Team Chat (Auto-refreshes every 4s)</strong>
+          <div id="chat-feed-box" class="chat-feed" style="margin-top:6px;">
+            ${chats.map(c => {
+              const cls = c.senderId === 'system' ? 'sys' : (c.senderId === state.user?.id ? 'mine' : 'other');
+              return `<div class="msg ${cls}">${c.senderId !== 'system' ? `<div style="font-size:10px;font-weight:700;opacity:0.8;">${esc(c.senderName)}</div>` : ''}${esc(c.messageText)}</div>`;
+            }).join('')}
+          </div>
+          <div class="row" style="margin-top:8px;">
+            <input id="chat-msg-input" placeholder="Message squad..." style="flex:1;" onkeydown="if(event.key==='Enter')sendChat('${esc(g.id)}')" />
+            <button class="btn btn-primary btn-sm" onclick="sendChat('${esc(g.id)}')">Send</button>
+          </div>
+        </div>
+      `;
+      const feed = document.getElementById('chat-feed-box');
+      if (feed) feed.scrollTop = feed.scrollHeight;
+    }
+
+    function renderAlerts() {
+      const box = document.getElementById('alerts-container');
+      if (!box) return;
+      if (!state.user) { box.innerHTML = '<div class="card muted">Sign in to view notifications.</div>'; return; }
+      box.innerHTML = state.notifications.map(n => `
+        <div class="card" style="background:${n.isRead ? '#fff' : '#f5f3ff'};">
+          <div class="between">
+            <strong>${esc(n.title)}</strong>
+            <span class="chip ${n.requestStatus==='ACCEPTED' ? 'ok' : n.requestStatus==='DECLINED' ? 'err' : ''}">${esc(n.type)}</span>
+          </div>
+          <div class="muted" style="margin:4px 0 8px 0;">${esc(n.message)}</div>
+          <div class="row">
+            ${n.type === 'INVITATION' && n.requestStatus === 'PENDING' ? `
+              <button class="btn btn-primary btn-sm" onclick="respondInvite('${esc(n.id)}','${esc(n.referenceId)}',true)">Accept Invite</button>
+              <button class="btn btn-outline btn-sm" onclick="respondInvite('${esc(n.id)}','${esc(n.referenceId)}',false)">Decline</button>
+            ` : ''}
+            ${n.type === 'JOIN_REQUEST' && n.requestStatus === 'PENDING' ? `
+              <button class="btn btn-primary btn-sm" onclick="respondJoin('${esc(n.referenceId)}','${esc(n.senderId)}',true)">Approve</button>
+              <button class="btn btn-outline btn-sm" onclick="respondJoin('${esc(n.referenceId)}','${esc(n.senderId)}',false)">Decline</button>
+            ` : ''}
+            ${!n.isRead ? `<button class="btn btn-soft btn-sm" onclick="markRead('${esc(n.id)}')">Mark Read</button>` : ''}
+          </div>
+        </div>
+      `).join('') || '<div class="card muted">No notifications yet.</div>';
+    }
+
+    function renderOwner() {
+      const box = document.getElementById('owner-container');
+      if (!box) return;
+      if (!state.user || state.user.role !== 'OWNER') {
+        box.innerHTML = '<div class="card">Sign in as an <strong>OWNER</strong> (e.g., Vikram in Auth tab or register as OWNER) to manage turfs, slots, and bookings.</div>';
+        return;
+      }
+
+      const myFacs = state.facilities.filter(f => f.ownerId === state.user.id);
+      const myFacIds = new Set(myFacs.map(f => f.id));
+      const facBookings = state.bookings.filter(b => myFacIds.has(b.facilityId));
+      const today = defaultDate();
+
+      box.innerHTML = `
+        <div class="card">
+          <h3>Register New Sports Facility (Auto-generates 7-day Slots)</h3>
+          <div class="grid-3">
+            <div><label>Facility Name</label><input id="own-name" placeholder="PlayLoop Arena" /></div>
+            <div><label>Sports</label><input id="own-sports" value="Football,Cricket" /></div>
+            <div><label>Area</label><input id="own-area" value="Indiranagar, Bangalore" /></div>
+            <div><label>Address</label><input id="own-addr" value="12th Main Road" /></div>
+            <div><label>Price/Hr (₹)</label><input id="own-price" type="number" value="1000" /></div>
+            <div><label>Open / Close</label><div class="row"><input id="own-open" value="06:00" style="width:80px;" /><input id="own-close" value="22:00" style="width:80px;" /></div></div>
+          </div>
+          <div class="row" style="margin-top:8px;">
+            <input id="own-desc" placeholder="Description" style="flex:1;" />
+            <label style="display:flex;align-items:center;gap:6px;margin:0;"><input id="own-indoor" type="checkbox" style="width:auto;" /> Indoor</label>
+            <button class="btn btn-emerald btn-sm" onclick="addFacility()">Register Facility</button>
+          </div>
+        </div>
+
+        ${myFacs.map(f => {
+          const todaySlots = state.slots.filter(s => s.facilityId === f.id && s.date === today);
+          return `
+            <div class="card">
+              <div class="between">
+                <div><strong>${esc(f.name)}</strong> <span class="muted">(${esc(f.area)})</span></div>
+                <button class="btn btn-danger btn-sm" onclick="deleteFacility('${esc(f.id)}')">Delete</button>
+              </div>
+              <div class="muted" style="margin-top:4px;">Click slots below (${esc(today)}) to toggle Maintenance Block/Unblock:</div>
+              <div class="slot-grid">
+                ${todaySlots.map(s => `
+                  <button class="slot-btn ${s.isBooked ? 'booked' : s.isBlocked ? 'blocked' : ''}" ${s.isBooked ? 'disabled' : ''} onclick="toggleBlockSlot('${esc(s.id)}',${!s.isBlocked})">
+                    ${esc(s.startTime)} ${s.isBooked ? '(Booked)' : s.isBlocked ? '(Blocked)' : '(Open)'}
+                  </button>
+                `).join('')}
+              </div>
+            </div>
+          `;
+        }).join('')}
+
+        <div class="card">
+          <h3>Venue Reservations (${facBookings.length})</h3>
+          ${facBookings.map(b => `
+            <div class="between" style="padding:8px 0;border-bottom:1px solid var(--border);">
+              <div>
+                <strong>${esc(b.facilityName)}</strong> • ${esc(b.userName)} • ${esc(b.date)} (${esc(b.startTime)})
+                <span class="chip">${esc(b.status)}</span>
+              </div>
+              <div class="row">
+                <button class="btn btn-emerald btn-sm" onclick="updateBookingStatus('${esc(b.id)}','COMPLETED')">Complete</button>
+                <button class="btn btn-danger btn-sm" onclick="updateBookingStatus('${esc(b.id)}','CANCELLED')">Cancel</button>
+              </div>
+            </div>
+          `).join('') || '<div class="muted">No reservations yet.</div>'}
+        </div>
+      `;
+    }
+
+    function renderProfile() {
+      const box = document.getElementById('profile-container');
+      if (!box) return;
+      if (!state.user) { box.innerHTML = '<div class="card muted">Sign in to view and edit your profile.</div>'; return; }
+      const u = state.user;
+      const myRatings = state.ratings.filter(r => r.toUserId === u.id);
+      box.innerHTML = `
+        <div class="grid-2">
+          <div class="card">
+            <h3>Edit Profile</h3>
+            <div style="display:flex;flex-direction:column;gap:8px;">
+              <div><label>Display Name</label><input id="prof-name" value="${esc(u.displayName)}" /></div>
+              <div><label>Location Area</label><input id="prof-area" value="${esc(u.locationArea)}" /></div>
+              <div><label>Preferred Sports</label><input id="prof-sports" value="${esc(u.preferredSports)}" /></div>
+              <div><label>Skill Level</label><input id="prof-skill" value="${esc(u.skillLevel)}" /></div>
+              <button class="btn btn-primary" onclick="saveProfile()">Save Profile to MongoDB</button>
+            </div>
+          </div>
+          <div class="card">
+            <h3>Reliability & Teammate Reviews</h3>
+            <div class="row" style="margin-bottom:10px;">
+              <span class="chip ok">Reliability: ${u.reliabilityScore}%</span>
+              <span class="chip">Rating: ★ ${u.ratingAverage} (${u.ratingsCount})</span>
+              <span class="chip">Games: ${u.gamesPlayed}</span>
+            </div>
+            ${myRatings.map(r => `
+              <div style="padding:8px;border:1px solid var(--border);border-radius:10px;margin-bottom:6px;">
+                <strong>★ ${r.skillStars}</strong> • <span class="muted">${esc(r.feedback)}</span>
+              </div>
+            `).join('') || '<div class="muted">No teammate reviews received yet.</div>'}
+          </div>
+        </div>
+      `;
+    }
+
+    (async function init() {
+      await checkHealth();
+      await syncAll(true);
+      if (state.user) switchTab('turfs');
+    })();
   </script>
 </body>
 </html>
