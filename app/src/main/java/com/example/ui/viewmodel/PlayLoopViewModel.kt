@@ -131,7 +131,7 @@ class PlayLoopViewModel(application: Application) : AndroidViewModel(application
     private val _suggestedUsernames = MutableStateFlow<List<String>>(emptyList())
     val suggestedUsernames: StateFlow<List<String>> = _suggestedUsernames.asStateFlow()
 
-    private val _authRole = MutableStateFlow("PLAYER") // "PLAYER" or "OWNER"
+    private val _authRole = MutableStateFlow("") // Must select "PLAYER" or "OWNER"
     val authRole: StateFlow<String> = _authRole.asStateFlow()
 
     private val _isPasswordVisible = MutableStateFlow(false)
@@ -146,8 +146,8 @@ class PlayLoopViewModel(application: Application) : AndroidViewModel(application
     private val _showResetPasswordDialog = MutableStateFlow(false)
     val showResetPasswordDialog: StateFlow<Boolean> = _showResetPasswordDialog.asStateFlow()
 
-    // Brevo Email OTP Authentication States
-    private val _isOtpLoginMode = MutableStateFlow(true)
+    // Email OTP Authentication States
+    private val _isOtpLoginMode = MutableStateFlow(false)
     val isOtpLoginMode: StateFlow<Boolean> = _isOtpLoginMode.asStateFlow()
 
     private val _enteredOtp = MutableStateFlow("")
@@ -440,6 +440,7 @@ class PlayLoopViewModel(application: Application) : AndroidViewModel(application
     fun setAuthTab(tab: AuthTab) {
         _authTab.value = tab
         _authError.value = null
+        clearOtpSession()
         if (tab == AuthTab.SIGN_UP && _suggestedUsernames.value.isEmpty()) {
             generateUsernameSuggestions()
         }
@@ -583,8 +584,15 @@ class PlayLoopViewModel(application: Application) : AndroidViewModel(application
             _authError.value = null
             _otpSuccessMessage.value = null
 
-            val name = _authDisplayName.value.ifBlank { "PlayLoop Athlete" }
-            val result = brevoOtpManager.sendOtpEmail(email, name)
+            val existing = repository.loginWithMongo(email, passwordless = true).getOrNull()
+                ?: repository.getUserByEmail(email)
+            if (existing == null) {
+                _isAuthLoading.value = false
+                _authError.value = "No account found with this email. Please sign up first."
+                return@launch
+            }
+
+            val result = brevoOtpManager.sendOtpEmail(email, existing.displayName)
             _isAuthLoading.value = false
 
             result.onSuccess { msg ->
@@ -600,7 +608,7 @@ class PlayLoopViewModel(application: Application) : AndroidViewModel(application
 
     fun resendBrevoOtp() {
         if (_otpCountdown.value > 0) return
-        sendBrevoLoginOtp()
+        if (_authTab.value == AuthTab.SIGN_UP) sendSignupVerificationOtp() else sendBrevoLoginOtp()
     }
 
     fun verifyBrevoOtpAndLogin() {
@@ -614,54 +622,21 @@ class PlayLoopViewModel(application: Application) : AndroidViewModel(application
 
         val verifyResult = brevoOtpManager.verifyOtp(email, code)
         if (verifyResult.isFailure) {
-            _authError.value = verifyResult.exceptionOrNull()?.message ?: "Invalid OTP verification code"
+            _authError.value = verifyResult.exceptionOrNull()?.message ?: "Invalid verification code"
             return
         }
 
         viewModelScope.launch {
             _isAuthLoading.value = true
             try {
-                // Check MongoDB / Room for existing user
-                var user = repository.loginWithMongo(email, passwordless = true).getOrNull()
+                val user = repository.loginWithMongo(email, passwordless = true).getOrNull()
                     ?: repository.getUserByEmail(email)
                 if (user == null) {
-                    // New user registering via OTP
-                    val newId = "user_${UUID.randomUUID().toString().take(8)}"
-                    val name = _authDisplayName.value.trim().ifBlank {
-                        email.substringBefore("@").replace(".", " ")
-                            .replaceFirstChar { if (it.isLowerCase()) it.titlecase(Locale.ROOT) else it.toString() }
-                    }
-                    val role = _authRole.value
-
-                    // Generate or validate unique username
-                    var desiredUsername = _authUsername.value.trim().lowercase().filter { it.isLetterOrDigit() || it == '_' }
-                    if (desiredUsername.length < 3) {
-                        desiredUsername = email.substringBefore("@").filter { it.isLetterOrDigit() || it == '_' }.take(15).lowercase()
-                        if (desiredUsername.length < 3) desiredUsername = "player"
-                    }
-                    var finalUsername = desiredUsername
-                    var suffix = 1
-                    while (repository.isUsernameTaken(finalUsername)) {
-                        finalUsername = "${desiredUsername.take(14)}_${(100..999).random()}"
-                        suffix++
-                        if (suffix > 15) break
-                    }
-
-                    val candidate = UserEntity(
-                        id = newId,
-                        email = email,
-                        displayName = name,
-                        username = finalUsername,
-                        role = role,
-                        preferredSports = if (role == "OWNER") "Football,Cricket" else "Cricket,Football,Badminton",
-                        locationArea = "Bangalore, IN"
-                    )
-                    user = repository.registerWithMongo(candidate).getOrThrow()
-                    _snackbarMessage.emit("Account verified and created! Welcome to PlayLoop, @${user.username}!")
-                } else {
-                    _snackbarMessage.emit("Welcome back to PlayLoop, ${user.displayName}!")
+                    _authError.value = "No account found with this email. Please sign up first."
+                    return@launch
                 }
 
+                _snackbarMessage.emit("Welcome back to PlayLoop, ${user.displayName}!")
                 _currentUserId.value = user.id
                 _isLoggedIn.value = true
                 _authError.value = null
@@ -700,7 +675,7 @@ class PlayLoopViewModel(application: Application) : AndroidViewModel(application
             try {
                 val res = repository.loginWithMongo(identifier, password = password, passwordless = false)
                 val user = res.getOrElse { err ->
-                    _authError.value = err.message ?: "No account found with this email or username."
+                    _authError.value = err.message ?: "No account found for this email or username. Please sign up first."
                     return@launch
                 }
 
@@ -723,38 +698,98 @@ class PlayLoopViewModel(application: Application) : AndroidViewModel(application
         }
     }
 
-    fun signUp() {
+    private fun validateSignUpInputs(): String? {
+        val role = _authRole.value
         val name = _authDisplayName.value.trim()
         val username = _authUsername.value.trim().lowercase()
         val email = _authEmail.value.trim()
         val password = _authPassword.value.trim()
         val confirm = _authConfirmPassword.value.trim()
-        val role = _authRole.value
 
-        if (name.isBlank()) {
-            _authError.value = "Please enter your full name"
+        return when {
+            role != "PLAYER" && role != "OWNER" -> "Please select your role (Player or Turf Owner)"
+            name.isBlank() -> "Please enter your full name"
+            username.isBlank() -> "Please choose a unique username"
+            username.length < 3 || username.length > 20 || !username.matches(Regex("^[a-zA-Z0-9_]{3,20}$")) ->
+                "Username must be 3-20 characters (letters, numbers, underscores only)"
+            email.isBlank() || !email.contains("@") || !email.contains(".") ->
+                "Please enter a valid email address (e.g. name@example.com)"
+            password.length < 6 -> "Password must be at least 6 characters"
+            password != confirm -> "Passwords do not match. Please re-enter."
+            else -> null
+        }
+    }
+
+    fun sendSignupVerificationOtp() {
+        val validationError = validateSignUpInputs()
+        if (validationError != null) {
+            _authError.value = validationError
             return
         }
-        if (username.isBlank()) {
-            _authError.value = "Please choose a unique username"
+
+        val name = _authDisplayName.value.trim()
+        val username = _authUsername.value.trim().lowercase()
+        val email = _authEmail.value.trim()
+
+        viewModelScope.launch {
+            _isAuthLoading.value = true
+            _authError.value = null
+            _otpSuccessMessage.value = null
+
+            if (repository.isUsernameTaken(username)) {
+                _isAuthLoading.value = false
+                _authError.value = "Username '@$username' is already taken. Please choose another."
+                return@launch
+            }
+            val existingByEmail = repository.loginWithMongo(email, passwordless = true).getOrNull()
+                ?: repository.getUserByEmail(email)
+            if (existingByEmail != null) {
+                _isAuthLoading.value = false
+                _authError.value = "An account with this email already exists. Please Login."
+                return@launch
+            }
+
+            val result = brevoOtpManager.sendOtpEmail(email, name)
+            _isAuthLoading.value = false
+            result.onSuccess { msg ->
+                _isOtpSent.value = true
+                _otpSuccessMessage.value = msg
+                _snackbarMessage.emit("Verification code sent to $email!")
+                startOtpCountdown()
+            }.onFailure { err ->
+                _authError.value = err.message ?: "Failed to send verification email"
+            }
+        }
+    }
+
+    fun signUp() {
+        val validationError = validateSignUpInputs()
+        if (validationError != null) {
+            _authError.value = validationError
             return
         }
-        if (username.length < 3 || username.length > 20 || !username.matches(Regex("^[a-zA-Z0-9_]{3,20}$"))) {
-            _authError.value = "Username must be 3-20 characters (letters, numbers, underscores only)"
+        if (!_isOtpSent.value) {
+            sendSignupVerificationOtp()
             return
         }
-        if (email.isBlank() || !email.contains("@") || !email.contains(".")) {
-            _authError.value = "Please enter a valid email address (e.g. name@example.com)"
+
+        val email = _authEmail.value.trim()
+        val code = _enteredOtp.value.trim()
+        if (code.length != 6) {
+            _authError.value = "Please enter the 6-digit verification code sent to your email"
             return
         }
-        if (password.length < 6) {
-            _authError.value = "Password must be at least 6 characters"
+
+        val verifyResult = brevoOtpManager.verifyOtp(email, code)
+        if (verifyResult.isFailure) {
+            _authError.value = verifyResult.exceptionOrNull()?.message ?: "Invalid verification code"
             return
         }
-        if (password != confirm) {
-            _authError.value = "Passwords do not match. Please re-enter."
-            return
-        }
+
+        val name = _authDisplayName.value.trim()
+        val username = _authUsername.value.trim().lowercase()
+        val password = _authPassword.value.trim()
+        val role = _authRole.value
 
         viewModelScope.launch {
             _isAuthLoading.value = true
@@ -766,7 +801,7 @@ class PlayLoopViewModel(application: Application) : AndroidViewModel(application
 
                 val existing = repository.getUserByEmail(email)
                 if (existing != null) {
-                    _authError.value = "An account with this email already exists. Please Sign In."
+                    _authError.value = "An account with this email already exists. Please Login."
                     return@launch
                 }
 
@@ -791,8 +826,11 @@ class PlayLoopViewModel(application: Application) : AndroidViewModel(application
                 _authError.value = null
                 _authPassword.value = ""
                 _authConfirmPassword.value = ""
+                _isOtpSent.value = false
+                _enteredOtp.value = ""
+                otpCountdownJob?.cancel()
 
-                _snackbarMessage.emit("Account created! Welcome to PlayLoop, @${newUser.username}.")
+                _snackbarMessage.emit("Account verified & created! Welcome to PlayLoop, @${newUser.username}.")
                 if (newUser.role == "OWNER") {
                     _currentScreen.value = Screen.OwnerDashboard
                 } else {

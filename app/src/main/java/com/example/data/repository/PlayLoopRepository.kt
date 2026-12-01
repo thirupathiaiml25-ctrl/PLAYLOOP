@@ -177,7 +177,8 @@ class PlayLoopRepository(
                     locationArea = user.locationArea,
                     latitude = user.latitude,
                     longitude = user.longitude,
-                    password = user.password
+                    password = user.password,
+                    emailVerified = true
                 )
             )
             if (res.isSuccessful) {

@@ -156,21 +156,21 @@ class BrevoOtpManager {
                 otpCreatedAt = System.currentTimeMillis()
                 val messageId = response.body()?.messageId ?: "success"
                 Log.d("BrevoOtpManager", "Email dispatched successfully with Brevo messageId: $messageId")
-                Result.success("Verification code sent to $trimmedEmail via Brevo!")
+                Result.success("Verification code sent to $trimmedEmail!")
             } else {
                 val errorRaw = response.errorBody()?.string() ?: ""
-                Log.e("BrevoOtpManager", "Brevo API returned error code ${response.code()}: $errorRaw")
+                Log.e("BrevoOtpManager", "Email API returned error code ${response.code()}: $errorRaw")
                 val friendlyMessage = when (response.code()) {
-                    401 -> "Brevo authentication error: $errorRaw"
-                    400 -> "Brevo rejected email request: $errorRaw"
-                    403 -> "Brevo account permission error: $errorRaw"
-                    else -> "Failed to send email (Error ${response.code()}: $errorRaw)"
+                    401 -> "Email verification is temporarily unavailable. Please try again later."
+                    400 -> "Could not send verification email. Please verify your email address."
+                    403 -> "Email verification service is temporarily unavailable."
+                    else -> "Failed to send verification email. Please try again."
                 }
                 Result.failure(Exception(friendlyMessage))
             }
         } catch (e: Exception) {
-            Log.e("BrevoOtpManager", "Network exception when calling Brevo API: ${e.message}", e)
-            Result.failure(Exception("Unable to reach Brevo email service: ${e.localizedMessage ?: "Network error"}"))
+            Log.e("BrevoOtpManager", "Network exception when sending email: ${e.message}", e)
+            Result.failure(Exception("Unable to reach email verification service. Please check your connection."))
         }
     }
 

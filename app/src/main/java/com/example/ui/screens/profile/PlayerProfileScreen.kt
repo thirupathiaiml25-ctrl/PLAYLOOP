@@ -478,7 +478,7 @@ fun PlayerProfileScreen(
             AlertDialog(
                 onDismissRequest = { showPurgeDialog = false },
                 title = { Text("Delete All Data?", fontWeight = FontWeight.Bold) },
-                text = { Text("This will permanently delete all registered turfs, grounds, games, bookings, and demo accounts from the app database.") },
+                text = { Text("This will permanently clear all cached grounds, games, bookings, and account sessions from this device.") },
                 confirmButton = {
                     TextButton(onClick = {
                         showPurgeDialog = false

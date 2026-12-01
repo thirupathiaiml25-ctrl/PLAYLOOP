@@ -419,7 +419,7 @@ fun AuthScreen(
 
                     Spacer(modifier = Modifier.height(12.dp))
 
-                    if (!isOtpMode) {
+                    if (authTab == AuthTab.SIGN_UP || !isOtpMode) {
                         // Password Field
                         CampusInputField(
                             value = password,
@@ -443,7 +443,7 @@ fun AuthScreen(
                                 fontWeight = FontWeight.SemiBold,
                                 modifier = Modifier
                                     .align(Alignment.End)
-                                    .clickable { viewModel.showResetPasswordDialog(true) }
+                                    .clickable { viewModel.setShowResetPasswordDialog(true) }
                                     .testTag("btn_forgot_password")
                             )
                         } else {
@@ -462,39 +462,40 @@ fun AuthScreen(
                                 testTag = "input_confirm_password"
                             )
                         }
-                    } else {
+                    }
+
+                    if ((authTab == AuthTab.SIGN_UP && isOtpSent) || (authTab == AuthTab.SIGN_IN && isOtpMode && isOtpSent)) {
+                        Spacer(modifier = Modifier.height(12.dp))
                         // OTP Mode Fields
-                        if (isOtpSent) {
+                        Text(
+                            text = "Enter 6-Digit Email Verification Code",
+                            fontSize = 12.sp,
+                            fontWeight = FontWeight.Bold,
+                            color = CampusInk
+                        )
+                        Spacer(modifier = Modifier.height(6.dp))
+                        OutlinedTextField(
+                            value = enteredOtp,
+                            onValueChange = { if (it.length <= 6) viewModel.updateEnteredOtp(it) },
+                            placeholder = { Text("123456", color = CampusTextMuted) },
+                            modifier = Modifier.fillMaxWidth().testTag("input_otp"),
+                            shape = RoundedCornerShape(12.dp),
+                            singleLine = true,
+                            keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Number),
+                            colors = OutlinedTextFieldDefaults.colors(
+                                focusedBorderColor = CampusPrimary,
+                                unfocusedBorderColor = CampusBorder,
+                                focusedTextColor = CampusInk,
+                                unfocusedTextColor = CampusInk
+                            )
+                        )
+                        if (otpSuccessMessage != null) {
                             Text(
-                                text = "Enter 6-Digit Email OTP",
-                                fontSize = 12.sp,
-                                fontWeight = FontWeight.Bold,
-                                color = CampusInk
+                                text = otpSuccessMessage ?: "",
+                                color = PlayGreen,
+                                fontSize = 11.sp,
+                                modifier = Modifier.padding(top = 4.dp)
                             )
-                            Spacer(modifier = Modifier.height(6.dp))
-                            OutlinedTextField(
-                                value = enteredOtp,
-                                onValueChange = { if (it.length <= 6) viewModel.updateEnteredOtp(it) },
-                                placeholder = { Text("123456", color = CampusTextMuted) },
-                                modifier = Modifier.fillMaxWidth().testTag("input_otp"),
-                                shape = RoundedCornerShape(12.dp),
-                                singleLine = true,
-                                keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Number),
-                                colors = OutlinedTextFieldDefaults.colors(
-                                    focusedBorderColor = CampusPrimary,
-                                    unfocusedBorderColor = CampusBorder,
-                                    focusedTextColor = CampusInk,
-                                    unfocusedTextColor = CampusInk
-                                )
-                            )
-                            if (otpSuccessMessage != null) {
-                                Text(
-                                    text = otpSuccessMessage ?: "",
-                                    color = PlayGreen,
-                                    fontSize = 11.sp,
-                                    modifier = Modifier.padding(top = 4.dp)
-                                )
-                            }
                         }
                     }
 
@@ -516,12 +517,14 @@ fun AuthScreen(
                     // Primary Action Button (CampusX Purple)
                     Button(
                         onClick = {
-                            if (isOtpMode) {
-                                if (!isOtpSent) viewModel.requestBrevoLoginOtp()
+                            if (authTab == AuthTab.SIGN_UP) {
+                                if (!isOtpSent) viewModel.sendSignupVerificationOtp()
+                                else viewModel.signUp()
+                            } else if (isOtpMode) {
+                                if (!isOtpSent) viewModel.sendBrevoLoginOtp()
                                 else viewModel.verifyBrevoOtpAndLogin()
                             } else {
-                                if (authTab == AuthTab.SIGN_IN) viewModel.loginWithEmailAndPassword()
-                                else viewModel.registerWithEmailAndPassword()
+                                viewModel.signIn()
                             }
                         },
                         modifier = Modifier
@@ -543,10 +546,11 @@ fun AuthScreen(
                             )
                         } else {
                             val btnText = when {
+                                authTab == AuthTab.SIGN_UP && !isOtpSent -> "Send Verification Code"
+                                authTab == AuthTab.SIGN_UP && isOtpSent -> "Verify Email & Create Account"
                                 isOtpMode && !isOtpSent -> "Send Email OTP"
                                 isOtpMode && isOtpSent -> "Verify & Login"
-                                authTab == AuthTab.SIGN_IN -> "Login"
-                                else -> "Create Account"
+                                else -> "Login"
                             }
                             Text(
                                 text = btnText,
@@ -558,50 +562,50 @@ fun AuthScreen(
                 }
             }
 
-            Spacer(modifier = Modifier.height(18.dp))
+            if (authTab == AuthTab.SIGN_IN) {
+                Spacer(modifier = Modifier.height(18.dp))
 
-            // 5. "or continue with" Divider (CampusX style)
-            Row(
-                modifier = Modifier.fillMaxWidth(),
-                verticalAlignment = Alignment.CenterVertically,
-                horizontalArrangement = Arrangement.spacedBy(10.dp)
-            ) {
-                HorizontalDivider(modifier = Modifier.weight(1f), color = CampusBorder)
-                Text(
-                    text = "or continue with",
-                    fontSize = 12.sp,
-                    color = CampusTextMuted
-                )
-                HorizontalDivider(modifier = Modifier.weight(1f), color = CampusBorder)
-            }
+                // 5. "or continue with" Divider (CampusX style)
+                Row(
+                    modifier = Modifier.fillMaxWidth(),
+                    verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.spacedBy(10.dp)
+                ) {
+                    HorizontalDivider(modifier = Modifier.weight(1f), color = CampusBorder)
+                    Text(
+                        text = "or continue with",
+                        fontSize = 12.sp,
+                        color = CampusTextMuted
+                    )
+                    HorizontalDivider(modifier = Modifier.weight(1f), color = CampusBorder)
+                }
 
-            Spacer(modifier = Modifier.height(14.dp))
+                Spacer(modifier = Modifier.height(14.dp))
 
-            // 6. Android Fast Login & Social Row (Google & Brevo Email OTP)
-            Row(
-                modifier = Modifier.fillMaxWidth(),
-                horizontalArrangement = Arrangement.spacedBy(10.dp)
-            ) {
-                // Google Sign-In (Standard for Android)
-                CampusSocialButton(
-                    label = "Google",
-                    letter = "G",
-                    accentColor = Color(0xFFDB4437),
-                    onClick = {
-                        comingSoonProvider = "Google Sign-In"
-                        showSocialComingSoon = true
-                    },
-                    modifier = Modifier.weight(1f)
-                )
+                // 6. Android Fast Login & Social Row
+                Row(
+                    modifier = Modifier.fillMaxWidth(),
+                    horizontalArrangement = Arrangement.spacedBy(10.dp)
+                ) {
+                    CampusSocialButton(
+                        label = "Google",
+                        letter = "G",
+                        accentColor = Color(0xFFDB4437),
+                        onClick = {
+                            comingSoonProvider = "Google Sign-In"
+                            showSocialComingSoon = true
+                        },
+                        modifier = Modifier.weight(1f)
+                    )
 
-                // Fast Brevo Email OTP Login
-                CampusSocialButton(
-                    label = if (isOtpMode) "Password Login" else "Fast Email OTP",
-                    letter = "✉",
-                    accentColor = CampusPrimary,
-                    onClick = { viewModel.toggleOtpLoginMode() },
-                    modifier = Modifier.weight(1f)
-                )
+                    CampusSocialButton(
+                        label = if (isOtpMode) "Password Login" else "Fast Email OTP",
+                        letter = "✉",
+                        accentColor = CampusPrimary,
+                        onClick = { viewModel.toggleOtpLoginMode(!isOtpMode) },
+                        modifier = Modifier.weight(1f)
+                    )
+                }
             }
 
             Spacer(modifier = Modifier.height(22.dp))
@@ -689,18 +693,19 @@ fun AuthScreen(
     // Reset Password Dialog
     if (showResetDialog) {
         var resetEmail by remember { mutableStateOf(email) }
+        var resetNewPassword by remember { mutableStateOf("") }
         AlertDialog(
-            onDismissRequest = { viewModel.showResetPasswordDialog(false) },
+            onDismissRequest = { viewModel.setShowResetPasswordDialog(false) },
             confirmButton = {
                 Button(
-                    onClick = { viewModel.sendPasswordResetEmail(resetEmail) },
+                    onClick = { viewModel.resetPassword(resetEmail, resetNewPassword) },
                     colors = ButtonDefaults.buttonColors(containerColor = CampusPrimary)
                 ) {
-                    Text("Send Reset Link")
+                    Text("Update Password")
                 }
             },
             dismissButton = {
-                TextButton(onClick = { viewModel.showResetPasswordDialog(false) }) {
+                TextButton(onClick = { viewModel.setShowResetPasswordDialog(false) }) {
                     Text("Cancel", color = CampusTextMuted)
                 }
             },
@@ -708,7 +713,7 @@ fun AuthScreen(
             text = {
                 Column {
                     Text(
-                        "Enter your email to receive a password reset link.",
+                        "Enter your registered email and a new password.",
                         fontSize = 13.sp,
                         color = CampusTextMuted
                     )
@@ -718,6 +723,15 @@ fun AuthScreen(
                         onValueChange = { resetEmail = it },
                         label = { Text("Email") },
                         singleLine = true,
+                        modifier = Modifier.fillMaxWidth()
+                    )
+                    Spacer(modifier = Modifier.height(8.dp))
+                    OutlinedTextField(
+                        value = resetNewPassword,
+                        onValueChange = { resetNewPassword = it },
+                        label = { Text("New Password") },
+                        singleLine = true,
+                        visualTransformation = PasswordVisualTransformation(),
                         modifier = Modifier.fillMaxWidth()
                     )
                 }

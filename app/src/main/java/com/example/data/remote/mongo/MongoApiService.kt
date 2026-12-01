@@ -42,7 +42,8 @@ data class MongoRegisterRequest(
     val locationArea: String = "Indiranagar, Bangalore",
     val latitude: Double = 12.9716,
     val longitude: Double = 77.5946,
-    val password: String = ""
+    val password: String = "",
+    val emailVerified: Boolean = true
 )
 
 data class MongoResetPasswordRequest(

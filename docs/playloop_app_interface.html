@@ -3,7 +3,7 @@
 <head>
   <meta charset="UTF-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1.0" />
-  <title>PlayLoop Live Feature Tester</title>
+  <title>PlayLoop — Play. Match. Grow Together.</title>
   <style>
     :root {
       --bg: #0b1220;
@@ -156,6 +156,32 @@
     .btn-sm { padding: 6px 10px; font-size: 12px; }
     .btn:disabled { opacity: 0.5; cursor: not-allowed; }
 
+    .auth-wrap { max-width: 480px; margin: 0 auto; }
+    .segmented {
+      display: grid; grid-template-columns: 1fr 1fr; gap: 4px;
+      background: #ede9fe; padding: 4px; border-radius: 14px; margin-bottom: 14px;
+    }
+    .seg-btn {
+      border: none; background: transparent; padding: 10px; border-radius: 10px;
+      font-size: 13px; font-weight: 700; color: var(--muted); cursor: pointer;
+    }
+    .seg-btn.active { background: #fff; color: var(--primary); box-shadow: 0 2px 6px rgba(0,0,0,0.06); }
+
+    .role-grid { display: grid; grid-template-columns: 1fr 1fr; gap: 10px; margin-bottom: 12px; }
+    .role-card {
+      border: 2px solid var(--border); border-radius: 14px; padding: 12px;
+      cursor: pointer; background: #fff; text-align: left; transition: all 0.15s;
+    }
+    .role-card:hover { border-color: #c4b5fd; }
+    .role-card.selected { border-color: var(--primary); background: var(--primary-soft); }
+
+    .alert-box {
+      padding: 10px 12px; border-radius: 10px; font-size: 12px; font-weight: 600;
+      margin-top: 8px;
+    }
+    .alert-err { background: #fee2e2; color: #b91c1c; }
+    .alert-ok { background: var(--emerald-soft); color: #047857; }
+
     .chip {
       display: inline-flex; align-items: center; gap: 4px;
       padding: 4px 10px; border-radius: 999px; font-size: 11px; font-weight: 700;
@@ -212,34 +238,34 @@
     <div class="brand">
       <div class="brand-badge">P</div>
       <div>
-        <div style="font-weight:800;font-size:16px;">PlayLoop Live Test Console</div>
-        <div style="font-size:12px;color:#94a3b8;">Connected directly to Express API + MongoDB Atlas</div>
+        <div style="font-weight:800;font-size:17px;">PlayLoop</div>
+        <div style="font-size:12px;color:#94a3b8;">Play. Match. Grow Together.</div>
       </div>
     </div>
     <div class="row">
-      <div class="status-pill"><span id="db-dot" class="dot"></span><span id="db-status">Checking MongoDB...</span></div>
-      <button class="btn btn-soft btn-sm" onclick="syncAll()">↻ Sync Now</button>
+      <div class="status-pill"><span id="conn-dot" class="dot"></span><span id="conn-status">Connecting...</span></div>
+      <button class="btn btn-soft btn-sm" onclick="syncAll()">↻ Refresh</button>
     </div>
   </div>
 
   <div class="shell">
     <aside class="sidebar">
       <div class="sidebar-header">
-        <div id="user-summary-name" style="font-weight:800;font-size:14px;">Not signed in</div>
-        <div id="user-summary-role" class="muted">Sign in to test all features</div>
+        <div id="user-summary-name" style="font-weight:800;font-size:14px;">Welcome to PlayLoop</div>
+        <div id="user-summary-role" class="muted">Sign in or sign up to continue</div>
       </div>
 
-      <button class="nav-btn active" data-tab="auth" onclick="switchTab('auth')">🔐 Auth / Switch User</button>
+      <button class="nav-btn active" data-tab="auth" onclick="switchTab('auth')">🔐 Account</button>
       <button class="nav-btn" data-tab="radar" onclick="switchTab('radar')">📡 Discover Radar</button>
-      <button class="nav-btn" data-tab="turfs" onclick="switchTab('turfs')">🏟️ Turfs & Booking</button>
+      <button class="nav-btn" data-tab="turfs" onclick="switchTab('turfs')">🏟️ Sports Grounds</button>
       <button class="nav-btn" data-tab="bookings" onclick="switchTab('bookings')">🎟️ My Bookings</button>
-      <button class="nav-btn" data-tab="games" onclick="switchTab('games')">⚽ SquadFill & Chat</button>
+      <button class="nav-btn" data-tab="games" onclick="switchTab('games')">⚽ Open Matches & Chat</button>
       <button class="nav-btn" data-tab="alerts" onclick="switchTab('alerts')">
         <span>🔔 Notifications</span>
         <span id="notif-badge" class="badge hidden">0</span>
       </button>
-      <button class="nav-btn" data-tab="owner" onclick="switchTab('owner')">🏢 Owner Portal</button>
-      <button class="nav-btn" data-tab="profile" onclick="switchTab('profile')">👤 Profile & Ratings</button>
+      <button class="nav-btn" data-tab="owner" onclick="switchTab('owner')">🏢 Venue Portal</button>
+      <button class="nav-btn" data-tab="profile" onclick="switchTab('profile')">👤 My Profile</button>
 
       <div class="sidebar-footer">
         <button id="logout-btn" class="btn btn-danger btn-sm hidden" style="width:100%;justify-content:center;" onclick="logout()">Sign Out</button>
@@ -249,64 +275,100 @@
     <main class="main">
       <!-- AUTH TAB -->
       <section id="tab-auth" class="tab-panel">
-        <div class="between" style="margin-bottom:12px;">
-          <div>
-            <h2>Authentication & Demo Accounts</h2>
-            <div class="muted">Test Sign In, Sign Up (Player/Owner), Username Check, Email OTP, and Password Reset</div>
+        <div class="auth-wrap">
+          <div style="margin-bottom:14px;">
+            <h2>Welcome to PlayLoop</h2>
+            <div class="muted">Discover nearby turfs, book slots, and match with teammates</div>
           </div>
-        </div>
 
-        <div class="card">
-          <h3>Quick Demo Sign-In (Seeded MongoDB Users)</h3>
-          <div class="row">
-            <button class="btn btn-soft btn-sm" onclick="quickLogin('marcus_striker','password123')">⚽ Marcus (Player)</button>
-            <button class="btn btn-soft btn-sm" onclick="quickLogin('rohan_pace','password123')">🏏 Rohan (Player)</button>
-            <button class="btn btn-soft btn-sm" onclick="quickLogin('ananya_smash','password123')">🏸 Ananya (Player)</button>
-            <button class="btn btn-emerald btn-sm" onclick="quickLogin('skyline_owner','password123')">🏢 Vikram (Turf Owner)</button>
+          <div class="segmented">
+            <button id="auth-mode-login" class="seg-btn active" onclick="setAuthMode('login')">Login</button>
+            <button id="auth-mode-signup" class="seg-btn" onclick="setAuthMode('signup')">Sign Up</button>
           </div>
-        </div>
 
-        <div class="grid-2">
-          <div class="card">
-            <h3>Sign In (Email / Username + Password)</h3>
-            <div style="display:flex;flex-direction:column;gap:10px;">
-              <div><label>Email or Username</label><input id="login-id" placeholder="marcus_striker or email" /></div>
-              <div><label>Password</label><input id="login-pass" type="password" placeholder="password123" /></div>
-              <button class="btn btn-primary" onclick="doLogin()">Sign In</button>
+          <!-- LOGIN PANEL -->
+          <div id="panel-login" class="card">
+            <div class="between" style="margin-bottom:10px;">
+              <h3 style="margin:0;">Sign In to Your Account</h3>
+              <button id="login-method-toggle" class="btn btn-soft btn-sm" onclick="toggleLoginOtpMode()">Use Email OTP</button>
             </div>
-            <hr style="border:none;border-top:1px solid var(--border);margin:14px 0;" />
-            <h3>Email OTP Login / Signup (Brevo)</h3>
-            <div style="display:flex;flex-direction:column;gap:8px;">
-              <input id="otp-email" placeholder="you@example.com" />
+
+            <div id="login-password-fields" style="display:flex;flex-direction:column;gap:10px;">
+              <div>
+                <label>Email or Username</label>
+                <input id="login-id" placeholder="Enter your email or username" />
+              </div>
+              <div>
+                <label>Password</label>
+                <input id="login-pass" type="password" placeholder="Enter your password" onkeydown="if(event.key==='Enter')doLogin()" />
+              </div>
+              <div class="between">
+                <span class="muted" style="cursor:pointer;color:var(--primary);font-weight:600;" onclick="toggleForgotBox()">Forgot Password?</span>
+              </div>
+              <button class="btn btn-primary" style="justify-content:center;" onclick="doLogin()">Login</button>
+            </div>
+
+            <div id="login-otp-fields" class="hidden" style="display:flex;flex-direction:column;gap:10px;">
+              <div>
+                <label>Registered Email Address</label>
+                <input id="login-otp-email" placeholder="you@example.com" />
+              </div>
+              <div id="login-otp-code-wrap" class="hidden">
+                <label>6-Digit Verification Code</label>
+                <input id="login-otp-code" maxlength="6" placeholder="Enter 6-digit code" />
+              </div>
               <div class="row">
-                <button class="btn btn-outline btn-sm" onclick="sendOtp()">Send 6-Digit OTP</button>
-                <input id="otp-code" placeholder="6-digit code" style="width:130px;" />
-                <button class="btn btn-primary btn-sm" onclick="verifyOtp()">Verify & Login</button>
+                <button id="login-send-otp-btn" class="btn btn-primary" style="flex:1;justify-content:center;" onclick="sendLoginOtp()">Send Verification Code</button>
+                <button id="login-verify-otp-btn" class="btn btn-emerald hidden" style="flex:1;justify-content:center;" onclick="verifyLoginOtp()">Verify & Login</button>
               </div>
             </div>
+
+            <div id="forgot-box" class="hidden" style="margin-top:14px;padding-top:12px;border-top:1px solid var(--border);display:flex;flex-direction:column;gap:8px;">
+              <h3>Reset Password</h3>
+              <input id="reset-email" placeholder="Registered email address" />
+              <input id="reset-new-pass" type="password" placeholder="New password (min 6 characters)" />
+              <button class="btn btn-soft btn-sm" onclick="doResetPassword()">Update Password</button>
+            </div>
+
+            <div id="login-feedback"></div>
+
+            <div class="muted" style="text-align:center;margin-top:14px;">
+              New to PlayLoop?
+              <span style="color:var(--primary);font-weight:700;cursor:pointer;" onclick="setAuthMode('signup')">Sign up first</span>
+            </div>
           </div>
 
-          <div class="card">
-            <h3>Create New Account (MongoDB)</h3>
-            <div style="display:flex;flex-direction:column;gap:8px;">
-              <div><label>Full Name</label><input id="reg-name" placeholder="Akash Kumar" /></div>
+          <!-- SIGNUP PANEL -->
+          <div id="panel-signup" class="card hidden">
+            <h3>Create Your PlayLoop Account</h3>
+            <div class="muted" style="margin-bottom:12px;">Choose your role, fill in your details, and verify your email to get started.</div>
+
+            <label>Step 1: Select Your Role *</label>
+            <div class="role-grid">
+              <button type="button" id="role-card-PLAYER" class="role-card" onclick="selectRole('PLAYER')">
+                <div style="font-size:18px;">⚽</div>
+                <div style="font-weight:800;font-size:13px;margin-top:4px;">Player</div>
+                <div class="muted">Find turfs, join matches & chat</div>
+              </button>
+              <button type="button" id="role-card-OWNER" class="role-card" onclick="selectRole('OWNER')">
+                <div style="font-size:18px;">🏢</div>
+                <div style="font-weight:800;font-size:13px;margin-top:4px;">Turf Owner</div>
+                <div class="muted">List grounds & manage slots</div>
+              </button>
+            </div>
+
+            <div style="display:flex;flex-direction:column;gap:10px;">
+              <div><label>Full Name *</label><input id="reg-name" placeholder="e.g. Akash Kumar" /></div>
               <div>
-                <label>Username</label>
+                <label>Username *</label>
                 <div class="row">
-                  <input id="reg-username" placeholder="akash_07" style="flex:1;" />
+                  <input id="reg-username" placeholder="e.g. akash_07" style="flex:1;" oninput="state.signupOtpSent=false;renderSignupOtpState();" />
                   <button class="btn btn-outline btn-sm" onclick="checkUsername()">Check</button>
                 </div>
                 <div id="username-check-msg" class="muted" style="margin-top:3px;"></div>
               </div>
-              <div><label>Email</label><input id="reg-email" placeholder="akash@playloop.in" /></div>
+              <div><label>Email Address *</label><input id="reg-email" placeholder="you@example.com" oninput="state.signupOtpSent=false;renderSignupOtpState();" /></div>
               <div class="grid-2">
-                <div>
-                  <label>Role</label>
-                  <select id="reg-role">
-                    <option value="PLAYER">PLAYER</option>
-                    <option value="OWNER">OWNER</option>
-                  </select>
-                </div>
                 <div>
                   <label>Skill Level</label>
                   <select id="reg-skill">
@@ -316,10 +378,30 @@
                     <option>Semi-Pro</option>
                   </select>
                 </div>
+                <div><label>Preferred Sports</label><input id="reg-sports" value="Football,Cricket" /></div>
               </div>
-              <div><label>Preferred Sports</label><input id="reg-sports" value="Football,Cricket" /></div>
-              <div><label>Password (min 6 chars)</label><input id="reg-pass" type="password" placeholder="••••••" /></div>
-              <button class="btn btn-emerald" onclick="doRegister()">Create Account</button>
+              <div class="grid-2">
+                <div><label>Password * (min 6 chars)</label><input id="reg-pass" type="password" placeholder="Create password" /></div>
+                <div><label>Confirm Password *</label><input id="reg-pass-confirm" type="password" placeholder="Re-enter password" /></div>
+              </div>
+
+              <div id="signup-otp-wrap" class="hidden" style="background:#f5f3ff;padding:12px;border-radius:12px;border:1px solid #ddd6fe;">
+                <label>Step 2: Enter 6-Digit Email Verification Code *</label>
+                <input id="reg-otp-code" maxlength="6" placeholder="Enter 6-digit code sent to your email" />
+                <div class="muted" style="margin-top:4px;">Check your inbox (and spam folder) for your verification code.</div>
+              </div>
+
+              <div class="row" style="margin-top:4px;">
+                <button id="signup-send-otp-btn" class="btn btn-primary" style="flex:1;justify-content:center;" onclick="sendSignupOtp()">Send Verification Code</button>
+                <button id="signup-complete-btn" class="btn btn-emerald hidden" style="flex:1;justify-content:center;" onclick="doRegister()">Verify Email & Create Account</button>
+              </div>
+            </div>
+
+            <div id="signup-feedback"></div>
+
+            <div class="muted" style="text-align:center;margin-top:14px;">
+              Already have an account?
+              <span style="color:var(--primary);font-weight:700;cursor:pointer;" onclick="setAuthMode('login')">Login here</span>
             </div>
           </div>
         </div>
@@ -329,8 +411,8 @@
       <section id="tab-radar" class="tab-panel hidden">
         <div class="between" style="margin-bottom:12px;">
           <div>
-            <h2>Discover Radar (MongoDB 2dsphere)</h2>
-            <div class="muted">Live geospatial scan around Indiranagar (12.9716, 77.5946) within 5 km</div>
+            <h2>Discover Nearby</h2>
+            <div class="muted">Find active sports grounds and teammates within 5 km</div>
           </div>
           <div class="row">
             <button id="toggle-loc-btn" class="btn btn-outline btn-sm" onclick="toggleLocationSharing()">Location Sharing: --</button>
@@ -351,11 +433,11 @@
               <div class="ring" style="inset:100px;"></div>
               <div style="position:absolute;left:50%;top:50%;transform:translate(-50%,-50%);width:12px;height:12px;border-radius:50%;background:var(--primary);box-shadow:0 0 0 6px rgba(99,56,242,0.25);"></div>
             </div>
-            <div class="muted">Click any green (Turf) or blue (Player) blip</div>
+            <div class="muted">Tap any green (Turf) or blue (Player) pin</div>
           </div>
 
           <div class="card">
-            <h3>Radar Results</h3>
+            <h3>Nearby Results</h3>
             <div id="radar-list" style="display:flex;flex-direction:column;gap:8px;max-height:330px;overflow-y:auto;"></div>
           </div>
         </div>
@@ -365,8 +447,8 @@
       <section id="tab-turfs" class="tab-panel hidden">
         <div class="between" style="margin-bottom:12px;">
           <div>
-            <h2>Explore Grounds & Atomic Slot Booking</h2>
-            <div class="muted">MongoDB `findOneAndUpdate` prevents double bookings across devices</div>
+            <h2>Sports Grounds</h2>
+            <div class="muted">Browse venues and reserve live time slots instantly</div>
           </div>
           <div class="row">
             <input id="turf-search" placeholder="Search ground or area..." style="width:180px;" oninput="renderTurfs()" />
@@ -388,7 +470,7 @@
         <div class="between" style="margin-bottom:12px;">
           <div>
             <h2>My Bookings</h2>
-            <div class="muted">Cancel a reservation to immediately free the slot in MongoDB</div>
+            <div class="muted">View your confirmed reservations or cancel an upcoming slot</div>
           </div>
         </div>
         <div id="bookings-container"></div>
@@ -398,8 +480,8 @@
       <section id="tab-games" class="tab-panel hidden">
         <div class="between" style="margin-bottom:12px;">
           <div>
-            <h2>SquadFill Games, Cost Splitting & Live Chat</h2>
-            <div class="muted">Host matches, request to join, approve players, split fees, rate & chat</div>
+            <h2>Open Matches & Squad Chat</h2>
+            <div class="muted">Host matches, join teams, split turf costs, rate teammates & chat</div>
           </div>
           <button class="btn btn-primary btn-sm" onclick="toggleHostForm()">+ Host Match</button>
         </div>
@@ -427,7 +509,7 @@
         <div class="grid-2">
           <div id="games-list"></div>
           <div id="game-detail-panel" class="card">
-            <div class="muted">Select a game on the left to inspect roster, join requests, ratings & team chat.</div>
+            <div class="muted">Select a match on the left to view squad roster, join requests, ratings, and team chat.</div>
           </div>
         </div>
       </section>
@@ -436,8 +518,8 @@
       <section id="tab-alerts" class="tab-panel hidden">
         <div class="between" style="margin-bottom:12px;">
           <div>
-            <h2>Notifications & Approvals</h2>
-            <div class="muted">Accept/decline join requests and squad invitations</div>
+            <h2>Notifications</h2>
+            <div class="muted">Team invitations, join requests, and booking updates</div>
           </div>
           <button class="btn btn-soft btn-sm" onclick="markAllRead()">Mark All Read</button>
         </div>
@@ -448,8 +530,8 @@
       <section id="tab-owner" class="tab-panel hidden">
         <div class="between" style="margin-bottom:12px;">
           <div>
-            <h2>Facility Owner Portal</h2>
-            <div class="muted">Add grounds, generate 7-day slots, block maintenance slots, manage reservations</div>
+            <h2>Venue Management</h2>
+            <div class="muted">Register sports grounds, manage time slots, and track reservations</div>
           </div>
         </div>
         <div id="owner-container"></div>
@@ -459,8 +541,8 @@
       <section id="tab-profile" class="tab-panel hidden">
         <div class="between" style="margin-bottom:12px;">
           <div>
-            <h2>Profile & Reliability Score</h2>
-            <div class="muted">40% Attendance + 40% Teammate Rating + 20% Experience</div>
+            <h2>My Profile & Reliability</h2>
+            <div class="muted">Manage your sports profile and review teammate ratings</div>
           </div>
         </div>
         <div id="profile-container"></div>
@@ -483,6 +565,10 @@
       ratings: [],
       chatMessages: [],
       selectedGameId: null,
+      selectedSignupRole: '',
+      signupOtpSent: false,
+      loginOtpMode: false,
+      loginOtpSent: false,
       radarFilter: 'ALL',
       radarData: { facilities: [], players: [] },
       activeTab: 'auth',
@@ -498,26 +584,33 @@
       toast._t = setTimeout(() => { el.style.display = 'none'; }, 3600);
     }
 
+    function setFeedback(id, msg, isOk = false) {
+      const el = document.getElementById(id);
+      if (!el) return;
+      if (!msg) { el.innerHTML = ''; return; }
+      el.innerHTML = `<div class="alert-box ${isOk ? 'alert-ok' : 'alert-err'}">${esc(msg)}</div>`;
+    }
+
     async function api(path, options = {}) {
       const res = await fetch(path, {
         headers: { 'Content-Type': 'application/json', ...(options.headers || {}) },
         ...options
       });
       const data = await res.json().catch(() => ({}));
-      if (!res.ok) throw new Error(data.error || `Request failed (${res.status})`);
+      if (!res.ok) throw new Error(data.error || 'Something went wrong. Please try again.');
       return data;
     }
 
     async function checkHealth() {
-      const dot = document.getElementById('db-dot');
-      const txt = document.getElementById('db-status');
+      const dot = document.getElementById('conn-dot');
+      const txt = document.getElementById('conn-status');
       try {
         const h = await api('/api/health');
         dot.className = 'dot ' + (h.ok ? 'ok' : 'err');
-        txt.textContent = h.ok ? `MongoDB: ${h.database} (${h.mongoState})` : 'MongoDB disconnected';
-      } catch (e) {
+        txt.textContent = h.ok ? 'Live' : 'Offline';
+      } catch {
         dot.className = 'dot err';
-        txt.textContent = 'Backend unreachable';
+        txt.textContent = 'Offline';
       }
     }
 
@@ -542,13 +635,17 @@
           state.selectedGameId = state.games[0].id;
         }
         renderAll();
-        if (!silent) toast('Synced with MongoDB Atlas');
+        if (!silent) toast('Refreshed');
       } catch (e) {
         if (!silent) toast(e.message, true);
       }
     }
 
     function switchTab(tab) {
+      if (tab !== 'auth' && !state.user) {
+        toast('Please sign up or log in first', true);
+        tab = 'auth';
+      }
       state.activeTab = tab;
       document.querySelectorAll('.tab-panel').forEach(el => el.classList.add('hidden'));
       document.getElementById(`tab-${tab}`)?.classList.remove('hidden');
@@ -577,17 +674,51 @@
       }
     }
 
-    // AUTH
-    async function quickLogin(identity, password) {
-      document.getElementById('login-id').value = identity;
-      document.getElementById('login-pass').value = password;
-      await doLogin();
+    // AUTH UI
+    function setAuthMode(mode) {
+      document.getElementById('auth-mode-login').classList.toggle('active', mode === 'login');
+      document.getElementById('auth-mode-signup').classList.toggle('active', mode === 'signup');
+      document.getElementById('panel-login').classList.toggle('hidden', mode !== 'login');
+      document.getElementById('panel-signup').classList.toggle('hidden', mode !== 'signup');
+      setFeedback('login-feedback', '');
+      setFeedback('signup-feedback', '');
+    }
+
+    function selectRole(role) {
+      state.selectedSignupRole = role;
+      document.getElementById('role-card-PLAYER').classList.toggle('selected', role === 'PLAYER');
+      document.getElementById('role-card-OWNER').classList.toggle('selected', role === 'OWNER');
+      setFeedback('signup-feedback', '');
+    }
+
+    function toggleLoginOtpMode() {
+      state.loginOtpMode = !state.loginOtpMode;
+      state.loginOtpSent = false;
+      document.getElementById('login-password-fields').classList.toggle('hidden', state.loginOtpMode);
+      document.getElementById('login-otp-fields').classList.toggle('hidden', !state.loginOtpMode);
+      document.getElementById('login-method-toggle').textContent = state.loginOtpMode ? 'Use Password' : 'Use Email OTP';
+      document.getElementById('login-otp-code-wrap').classList.add('hidden');
+      document.getElementById('login-verify-otp-btn').classList.add('hidden');
+      setFeedback('login-feedback', '');
+    }
+
+    function toggleForgotBox() {
+      document.getElementById('forgot-box').classList.toggle('hidden');
+    }
+
+    function renderSignupOtpState() {
+      document.getElementById('signup-otp-wrap').classList.toggle('hidden', !state.signupOtpSent);
+      document.getElementById('signup-complete-btn').classList.toggle('hidden', !state.signupOtpSent);
+      document.getElementById('signup-send-otp-btn').textContent = state.signupOtpSent ? 'Resend Code' : 'Send Verification Code';
     }
 
     async function doLogin() {
+      setFeedback('login-feedback', '');
       try {
         const identity = document.getElementById('login-id').value.trim();
         const password = document.getElementById('login-pass').value;
+        if (!identity) return setFeedback('login-feedback', 'Please enter your email or username.');
+        if (!password) return setFeedback('login-feedback', 'Please enter your password.');
         const res = await api('/api/auth/login', {
           method: 'POST',
           body: JSON.stringify({ identity, password })
@@ -595,15 +726,69 @@
         state.user = res.user;
         localStorage.setItem('playloop_user', JSON.stringify(state.user));
         await syncAll(true);
-        toast(`Signed in as ${state.user.displayName} (${state.user.role})`);
+        toast(`Welcome back, ${state.user.displayName}!`);
         switchTab(state.user.role === 'OWNER' ? 'owner' : 'turfs');
-      } catch (e) { toast(e.message, true); }
+      } catch (e) {
+        setFeedback('login-feedback', e.message);
+      }
+    }
+
+    async function sendLoginOtp() {
+      setFeedback('login-feedback', '');
+      try {
+        const email = document.getElementById('login-otp-email').value.trim();
+        const res = await api('/api/auth/send-otp', {
+          method: 'POST',
+          body: JSON.stringify({ email, mode: 'login' })
+        });
+        state.loginOtpSent = true;
+        document.getElementById('login-otp-code-wrap').classList.remove('hidden');
+        document.getElementById('login-verify-otp-btn').classList.remove('hidden');
+        setFeedback('login-feedback', res.message, true);
+      } catch (e) {
+        setFeedback('login-feedback', e.message);
+      }
+    }
+
+    async function verifyLoginOtp() {
+      setFeedback('login-feedback', '');
+      try {
+        const email = document.getElementById('login-otp-email').value.trim();
+        const code = document.getElementById('login-otp-code').value.trim();
+        const res = await api('/api/auth/verify-otp', {
+          method: 'POST',
+          body: JSON.stringify({ email, code })
+        });
+        state.user = res.user;
+        localStorage.setItem('playloop_user', JSON.stringify(state.user));
+        await syncAll(true);
+        toast(`Welcome back, ${state.user.displayName}!`);
+        switchTab(state.user.role === 'OWNER' ? 'owner' : 'turfs');
+      } catch (e) {
+        setFeedback('login-feedback', e.message);
+      }
+    }
+
+    async function doResetPassword() {
+      setFeedback('login-feedback', '');
+      try {
+        const email = document.getElementById('reset-email').value.trim();
+        const newPassword = document.getElementById('reset-new-pass').value;
+        await api('/api/auth/reset-password', {
+          method: 'POST',
+          body: JSON.stringify({ email, newPassword })
+        });
+        document.getElementById('forgot-box').classList.add('hidden');
+        setFeedback('login-feedback', 'Password updated! You can now log in.', true);
+      } catch (e) {
+        setFeedback('login-feedback', e.message);
+      }
     }
 
     async function checkUsername() {
       const u = document.getElementById('reg-username').value.trim();
       const msg = document.getElementById('username-check-msg');
-      if (!u) { msg.textContent = 'Enter a username'; return; }
+      if (!u) { msg.textContent = 'Enter a username first.'; return; }
       try {
         const res = await api(`/api/auth/check-username/${encodeURIComponent(u)}`);
         msg.textContent = res.available ? `✓ @${u} is available` : `✕ @${u} is already taken`;
@@ -611,47 +796,78 @@
       } catch (e) { msg.textContent = e.message; }
     }
 
+    function validateSignupFields() {
+      const role = state.selectedSignupRole;
+      const name = document.getElementById('reg-name').value.trim();
+      const username = document.getElementById('reg-username').value.trim().toLowerCase();
+      const email = document.getElementById('reg-email').value.trim();
+      const pass = document.getElementById('reg-pass').value;
+      const confirm = document.getElementById('reg-pass-confirm').value;
+
+      if (role !== 'PLAYER' && role !== 'OWNER') return 'Please select your role (Player or Turf Owner).';
+      if (!name) return 'Please enter your full name.';
+      if (!/^[a-zA-Z0-9_]{3,20}$/.test(username)) return 'Username must be 3–20 characters (letters, numbers, underscores).';
+      if (!email || !email.includes('@') || !email.includes('.')) return 'Please enter a valid email address.';
+      if (pass.length < 6) return 'Password must be at least 6 characters.';
+      if (pass !== confirm) return 'Passwords do not match.';
+      return null;
+    }
+
+    async function sendSignupOtp() {
+      setFeedback('signup-feedback', '');
+      const err = validateSignupFields();
+      if (err) return setFeedback('signup-feedback', err);
+
+      try {
+        const res = await api('/api/auth/send-otp', {
+          method: 'POST',
+          body: JSON.stringify({
+            mode: 'signup',
+            role: state.selectedSignupRole,
+            name: document.getElementById('reg-name').value.trim(),
+            username: document.getElementById('reg-username').value.trim().toLowerCase(),
+            email: document.getElementById('reg-email').value.trim()
+          })
+        });
+        state.signupOtpSent = true;
+        renderSignupOtpState();
+        setFeedback('signup-feedback', res.message, true);
+      } catch (e) {
+        setFeedback('signup-feedback', e.message);
+      }
+    }
+
     async function doRegister() {
+      setFeedback('signup-feedback', '');
+      const err = validateSignupFields();
+      if (err) return setFeedback('signup-feedback', err);
+      const otpCode = document.getElementById('reg-otp-code').value.trim();
+      if (otpCode.length !== 6) return setFeedback('signup-feedback', 'Please enter the 6-digit verification code from your email.');
+
       try {
         const res = await api('/api/auth/register', {
           method: 'POST',
           body: JSON.stringify({
-            displayName: document.getElementById('reg-name').value,
-            username: document.getElementById('reg-username').value,
-            email: document.getElementById('reg-email').value,
-            role: document.getElementById('reg-role').value,
+            displayName: document.getElementById('reg-name').value.trim(),
+            username: document.getElementById('reg-username').value.trim().toLowerCase(),
+            email: document.getElementById('reg-email').value.trim(),
+            role: state.selectedSignupRole,
             skillLevel: document.getElementById('reg-skill').value,
             preferredSports: document.getElementById('reg-sports').value.split(',').map(s => s.trim()),
-            password: document.getElementById('reg-pass').value
+            password: document.getElementById('reg-pass').value,
+            otpCode
           })
         });
         state.user = res.user;
+        state.signupOtpSent = false;
+        renderSignupOtpState();
         localStorage.setItem('playloop_user', JSON.stringify(state.user));
         await syncAll(true);
-        toast(`Account created: @${state.user.username}`);
+        toast(`Welcome to PlayLoop, @${state.user.username}!`);
         switchTab(state.user.role === 'OWNER' ? 'owner' : 'turfs');
-      } catch (e) { toast(e.message, true); }
-    }
-
-    async function sendOtp() {
-      try {
-        const email = document.getElementById('otp-email').value.trim();
-        const res = await api('/api/auth/send-otp', { method: 'POST', body: JSON.stringify({ email }) });
-        toast(res.message);
-      } catch (e) { toast(e.message, true); }
-    }
-
-    async function verifyOtp() {
-      try {
-        const email = document.getElementById('otp-email').value.trim();
-        const code = document.getElementById('otp-code').value.trim();
-        const res = await api('/api/auth/verify-otp', { method: 'POST', body: JSON.stringify({ email, code }) });
-        state.user = res.user;
-        localStorage.setItem('playloop_user', JSON.stringify(state.user));
-        await syncAll(true);
-        toast(`Verified & signed in as ${state.user.displayName}`);
-        switchTab('turfs');
-      } catch (e) { toast(e.message, true); }
+      } catch (e) {
+        setFeedback('signup-feedback', e.message);
+      }
     }
 
     function logout() {
@@ -681,7 +897,7 @@
     }
 
     async function toggleLocationSharing() {
-      if (!state.user) return toast('Sign in first', true);
+      if (!state.user) return toast('Please sign in first', true);
       try {
         const next = !state.user.locationSharingEnabled;
         const res = await api('/api/radar/location', {
@@ -697,14 +913,14 @@
         state.user = res.user;
         localStorage.setItem('playloop_user', JSON.stringify(state.user));
         await scanRadar();
-        toast(next ? 'Radar visibility ON' : 'Radar visibility OFF');
+        toast(next ? 'Location sharing enabled' : 'Location sharing paused');
       } catch (e) { toast(e.message, true); }
     }
 
     async function invitePlayer(targetUserId, name) {
-      if (!state.user) return toast('Sign in first', true);
+      if (!state.user) return toast('Please sign in first', true);
       const game = state.games.find(g => g.status === 'OPEN');
-      if (!game) return toast('Create or have an OPEN game first', true);
+      if (!game) return toast('Create an open match first to invite teammates', true);
       try {
         await api('/api/games/invite', {
           method: 'POST',
@@ -715,20 +931,20 @@
             inviterId: state.user.id
           })
         });
-        toast(`Invited ${name} to '${game.title}'!`);
+        toast(`Invitation sent to ${name}!`);
       } catch (e) { toast(e.message, true); }
     }
 
     // BOOKING
     async function bookSlot(slotId) {
-      if (!state.user) return toast('Sign in first to book a slot', true);
+      if (!state.user) return toast('Please sign in first', true);
       try {
         const res = await api('/api/facilities/book', {
           method: 'POST',
           body: JSON.stringify({ slotId, userId: state.user.id, userName: state.user.displayName })
         });
         await syncAll(true);
-        toast(`Booked! Ref: ${res.booking.bookingReference}`);
+        toast(`Slot booked! Ref: ${res.booking.bookingReference}`);
       } catch (e) { toast(e.message, true); }
     }
 
@@ -736,7 +952,7 @@
       try {
         await api(`/api/facilities/bookings/${encodeURIComponent(bookingId)}/cancel`, { method: 'POST', body: '{}' });
         await syncAll(true);
-        toast('Booking cancelled and slot freed');
+        toast('Booking cancelled');
       } catch (e) { toast(e.message, true); }
     }
 
@@ -746,7 +962,7 @@
     }
 
     async function createGame() {
-      if (!state.user) return toast('Sign in first', true);
+      if (!state.user) return toast('Please sign in first', true);
       const facId = document.getElementById('g-facility').value;
       const fac = state.facilities.find(f => f.id === facId);
       try {
@@ -772,12 +988,12 @@
         state.selectedGameId = res.game.id;
         toggleHostForm();
         await syncAll(true);
-        toast(`Created '${res.game.title}'`);
+        toast(`Match '${res.game.title}' published!`);
       } catch (e) { toast(e.message, true); }
     }
 
     async function joinGame(gameId) {
-      if (!state.user) return toast('Sign in first', true);
+      if (!state.user) return toast('Please sign in first', true);
       try {
         await api(`/api/games/${encodeURIComponent(gameId)}/join`, {
           method: 'POST',
@@ -801,7 +1017,7 @@
           body: JSON.stringify({ accept, responderUserId: state.user.id })
         });
         await syncAll(true);
-        toast(accept ? 'Player approved & cost split updated!' : 'Request declined');
+        toast(accept ? 'Player approved & split updated!' : 'Join request declined');
       } catch (e) { toast(e.message, true); }
     }
 
@@ -824,7 +1040,7 @@
           body: JSON.stringify({ userId: state.user.id })
         });
         await syncAll(true);
-        toast('Left match');
+        toast('You left the match');
       } catch (e) { toast(e.message, true); }
     }
 
@@ -836,12 +1052,12 @@
           body: JSON.stringify({ requesterId: state.user.id })
         });
         await syncAll(true);
-        toast('Match marked COMPLETED!');
+        toast('Match marked completed!');
       } catch (e) { toast(e.message, true); }
     }
 
     async function sendChat(gameId) {
-      if (!state.user) return toast('Sign in first', true);
+      if (!state.user) return toast('Please sign in first', true);
       const inp = document.getElementById('chat-msg-input');
       const text = inp.value.trim();
       if (!text) return;
@@ -856,7 +1072,7 @@
     }
 
     async function submitRating(gameId, toUserId, toUserName) {
-      if (!state.user) return toast('Sign in first', true);
+      if (!state.user) return toast('Please sign in first', true);
       const stars = Number(prompt(`Rate ${toUserName} (1-5 stars):`, '5'));
       if (!stars || stars < 1 || stars > 5) return;
       const feedback = prompt('Short feedback:', 'Great teammate!') || '';
@@ -933,16 +1149,16 @@
           })
         });
         await syncAll(true);
-        toast('Facility registered with 7 days of slots!');
+        toast('Sports ground published with 7-day booking slots!');
       } catch (e) { toast(e.message, true); }
     }
 
     async function deleteFacility(id) {
-      if (!confirm('Delete this facility and its slots?')) return;
+      if (!confirm('Delete this ground and its unbooked slots?')) return;
       try {
         await api(`/api/facilities/${encodeURIComponent(id)}`, { method: 'DELETE' });
         await syncAll(true);
-        toast('Facility deleted');
+        toast('Ground removed');
       } catch (e) { toast(e.message, true); }
     }
 
@@ -953,7 +1169,7 @@
           body: JSON.stringify({ blocked })
         });
         await syncAll(true);
-        toast(blocked ? 'Slot blocked for maintenance' : 'Slot restored');
+        toast(blocked ? 'Slot marked under maintenance' : 'Slot restored to available');
       } catch (e) { toast(e.message, true); }
     }
 
@@ -984,7 +1200,7 @@
         state.user = res.user;
         localStorage.setItem('playloop_user', JSON.stringify(state.user));
         await syncAll(true);
-        toast('Profile saved to MongoDB!');
+        toast('Profile updated!');
       } catch (e) { toast(e.message, true); }
     }
 
@@ -1009,10 +1225,9 @@
     }
 
     function renderAll() {
-      // Sidebar user summary & badge
       const u = state.user;
-      document.getElementById('user-summary-name').textContent = u ? `${u.displayName} (@${u.username})` : 'Not signed in';
-      document.getElementById('user-summary-role').textContent = u ? `${u.role} • Reliability ${u.reliabilityScore}%` : 'Go to Auth tab to sign in';
+      document.getElementById('user-summary-name').textContent = u ? `${u.displayName} (@${u.username})` : 'Welcome to PlayLoop';
+      document.getElementById('user-summary-role').textContent = u ? `${u.role === 'OWNER' ? 'Turf Owner' : 'Player'} • Reliability ${u.reliabilityScore}%` : 'Sign in or sign up to continue';
       document.getElementById('logout-btn').classList.toggle('hidden', !u);
 
       const unread = state.notifications.filter(n => !n.isRead).length;
@@ -1020,7 +1235,6 @@
       badge.textContent = unread;
       badge.classList.toggle('hidden', unread === 0);
 
-      // Facility dropdown in Host Game
       const facSel = document.getElementById('g-facility');
       if (facSel) {
         facSel.innerHTML = state.facilities.map(f => `<option value="${esc(f.id)}">${esc(f.name)}</option>`).join('');
@@ -1092,7 +1306,7 @@
             <button class="btn btn-soft btn-sm" onclick="invitePlayer('${esc(p.id)}','${esc(p.displayName)}')">Invite</button>
           </div>
         `)
-      ].join('') || '<div class="muted">No items found in range. Click Scan Radar.</div>';
+      ].join('') || '<div class="muted">No nearby results found. Tap Scan Radar to refresh.</div>';
     }
 
     function renderTurfs() {
@@ -1120,17 +1334,17 @@
               <div style="font-weight:900;color:var(--primary);font-size:16px;">₹${Math.floor(f.pricePerHourPaise/100)}/hr</div>
             </div>
             <div class="muted" style="margin-top:6px;">${esc(f.description)}</div>
-            <div style="margin-top:10px;font-size:12px;font-weight:700;">Slots for ${esc(date)}:</div>
+            <div style="margin-top:10px;font-size:12px;font-weight:700;">Available Slots (${esc(date)}):</div>
             <div class="slot-grid">
               ${facSlots.map(s => {
                 const cls = s.isBooked ? 'booked' : s.isBlocked ? 'blocked' : '';
-                const label = s.isBooked ? `${s.startTime} (Booked)` : s.isBlocked ? `${s.startTime} (Maint)` : `${s.startTime}–${s.endTime}`;
+                const label = s.isBooked ? `${s.startTime} (Booked)` : s.isBlocked ? `${s.startTime} (Unavailable)` : `${s.startTime}–${s.endTime}`;
                 return `<button class="slot-btn ${cls}" ${(s.isBooked || s.isBlocked) ? 'disabled' : ''} onclick="bookSlot('${esc(s.id)}')">${esc(label)}</button>`;
-              }).join('') || '<div class="muted">No slots generated for this date.</div>'}
+              }).join('') || '<div class="muted">No slots available for this date.</div>'}
             </div>
           </div>
         `;
-      }).join('') || '<div class="card muted">No matching facilities found.</div>';
+      }).join('') || '<div class="card muted">No matching grounds found.</div>';
     }
 
     function renderBookings() {
@@ -1149,7 +1363,7 @@
           </div>
           ${b.status === 'CONFIRMED' ? `<button class="btn btn-danger btn-sm" onclick="cancelBooking('${esc(b.id)}')">Cancel Booking</button>` : ''}
         </div>
-      `).join('') || '<div class="card muted">No bookings yet. Book a slot in the Turfs tab!</div>';
+      `).join('') || '<div class="card muted">No bookings yet. Reserve a slot in Sports Grounds!</div>';
     }
 
     function renderGames() {
@@ -1170,10 +1384,10 @@
             <div class="muted">${esc(g.facilityName)} • ${esc(g.date)} ${esc(g.startTime)} • ${g.confirmedPlayersCount}/${g.maxPlayers} players</div>
           </div>
         `;
-      }).join('') || '<div class="card muted">No games yet.</div>';
+      }).join('') || '<div class="card muted">No open matches yet.</div>';
 
       const g = state.games.find(x => x.id === state.selectedGameId);
-      if (!g) { detail.innerHTML = '<div class="muted">Select a game to inspect.</div>'; return; }
+      if (!g) { detail.innerHTML = '<div class="muted">Select a match to view details.</div>'; return; }
 
       const members = state.gameMembers.filter(m => m.gameId === g.id);
       const accepted = members.filter(m => m.requestStatus === 'ACCEPTED');
@@ -1186,7 +1400,7 @@
         <div class="between">
           <div>
             <h3>${esc(g.title)}</h3>
-            <div class="muted">Host: ${esc(g.creatorName)} • Total ₹${Math.floor(g.totalCostPaise/100)}</div>
+            <div class="muted">Organizer: ${esc(g.creatorName)} • Total ₹${Math.floor(g.totalCostPaise/100)}</div>
           </div>
           <div class="row">
             ${!myMember && g.status === 'OPEN' ? `<button class="btn btn-primary btn-sm" onclick="joinGame('${esc(g.id)}')">Request to Join</button>` : ''}
@@ -1211,7 +1425,7 @@
         ` : ''}
 
         <div style="margin-top:12px;">
-          <strong style="font-size:12px;">Accepted Squad & Cost Split (${accepted.length}/${g.maxPlayers})</strong>
+          <strong style="font-size:12px;">Squad Roster & Cost Split (${accepted.length}/${g.maxPlayers})</strong>
           ${accepted.map(m => `
             <div class="between" style="margin-top:6px;padding:7px 10px;border:1px solid var(--border);border-radius:10px;">
               <div>
@@ -1226,7 +1440,7 @@
         </div>
 
         <div style="margin-top:14px;">
-          <strong style="font-size:12px;">Team Chat (Auto-refreshes every 4s)</strong>
+          <strong style="font-size:12px;">Squad Chat</strong>
           <div id="chat-feed-box" class="chat-feed" style="margin-top:6px;">
             ${chats.map(c => {
               const cls = c.senderId === 'system' ? 'sys' : (c.senderId === state.user?.id ? 'mine' : 'other');
@@ -1273,7 +1487,7 @@
       const box = document.getElementById('owner-container');
       if (!box) return;
       if (!state.user || state.user.role !== 'OWNER') {
-        box.innerHTML = '<div class="card">Sign in as an <strong>OWNER</strong> (e.g., Vikram in Auth tab or register as OWNER) to manage turfs, slots, and bookings.</div>';
+        box.innerHTML = '<div class="card">This portal is available for <strong>Turf Owner</strong> accounts. Sign up or log in with a Turf Owner account to register grounds and manage slots.</div>';
         return;
       }
 
@@ -1284,9 +1498,9 @@
 
       box.innerHTML = `
         <div class="card">
-          <h3>Register New Sports Facility (Auto-generates 7-day Slots)</h3>
+          <h3>Register New Sports Ground</h3>
           <div class="grid-3">
-            <div><label>Facility Name</label><input id="own-name" placeholder="PlayLoop Arena" /></div>
+            <div><label>Ground Name</label><input id="own-name" placeholder="PlayLoop Arena" /></div>
             <div><label>Sports</label><input id="own-sports" value="Football,Cricket" /></div>
             <div><label>Area</label><input id="own-area" value="Indiranagar, Bangalore" /></div>
             <div><label>Address</label><input id="own-addr" value="12th Main Road" /></div>
@@ -1296,7 +1510,7 @@
           <div class="row" style="margin-top:8px;">
             <input id="own-desc" placeholder="Description" style="flex:1;" />
             <label style="display:flex;align-items:center;gap:6px;margin:0;"><input id="own-indoor" type="checkbox" style="width:auto;" /> Indoor</label>
-            <button class="btn btn-emerald btn-sm" onclick="addFacility()">Register Facility</button>
+            <button class="btn btn-emerald btn-sm" onclick="addFacility()">Register Ground</button>
           </div>
         </div>
 
@@ -1308,7 +1522,7 @@
                 <div><strong>${esc(f.name)}</strong> <span class="muted">(${esc(f.area)})</span></div>
                 <button class="btn btn-danger btn-sm" onclick="deleteFacility('${esc(f.id)}')">Delete</button>
               </div>
-              <div class="muted" style="margin-top:4px;">Click slots below (${esc(today)}) to toggle Maintenance Block/Unblock:</div>
+              <div class="muted" style="margin-top:4px;">Tap any open/blocked slot (${esc(today)}) to toggle maintenance:</div>
               <div class="slot-grid">
                 ${todaySlots.map(s => `
                   <button class="slot-btn ${s.isBooked ? 'booked' : s.isBlocked ? 'blocked' : ''}" ${s.isBooked ? 'disabled' : ''} onclick="toggleBlockSlot('${esc(s.id)}',${!s.isBlocked})">
@@ -1353,7 +1567,7 @@
               <div><label>Location Area</label><input id="prof-area" value="${esc(u.locationArea)}" /></div>
               <div><label>Preferred Sports</label><input id="prof-sports" value="${esc(u.preferredSports)}" /></div>
               <div><label>Skill Level</label><input id="prof-skill" value="${esc(u.skillLevel)}" /></div>
-              <button class="btn btn-primary" onclick="saveProfile()">Save Profile to MongoDB</button>
+              <button class="btn btn-primary" onclick="saveProfile()">Save Profile</button>
             </div>
           </div>
           <div class="card">
@@ -1376,7 +1590,8 @@
     (async function init() {
       await checkHealth();
       await syncAll(true);
-      if (state.user) switchTab('turfs');
+      if (state.user) switchTab(state.user.role === 'OWNER' ? 'owner' : 'turfs');
+      else switchTab('auth');
     })();
   </script>
 </body>
