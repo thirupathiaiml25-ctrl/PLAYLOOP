@@ -1,0 +1,55 @@
+name: Build PlayLoop Android APK
+
+on:
+  push:
+    branches: [ main ]
+  workflow_dispatch:
+
+jobs:
+  build-apk:
+    runs-on: ubuntu-latest
+
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+
+      - name: Set up JDK 21
+        uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: '21'
+
+      - name: Set up Android SDK
+        uses: android-actions/setup-android@v3
+
+      - name: Set up Gradle 9.3.1
+        uses: gradle/actions/setup-gradle@v4
+        with:
+          gradle-version: '9.3.1'
+
+      - name: Create .env for Secrets Gradle Plugin
+        env:
+          BREVO_API_KEY: ${{ secrets.BREVO_API_KEY }}
+          BREVO_SENDER_EMAIL: ${{ secrets.BREVO_SENDER_EMAIL }}
+          BREVO_SENDER_NAME: ${{ secrets.BREVO_SENDER_NAME }}
+          API_BASE_URL: ${{ secrets.API_BASE_URL }}
+        run: |
+          cat <<EOF > .env
+          BREVO_API_KEY=${BREVO_API_KEY:-your_brevo_api_key_here}
+          BREVO_SENDER_EMAIL=${BREVO_SENDER_EMAIL:-tirupatiakashkumar@gmail.com}
+          BREVO_SENDER_NAME=${BREVO_SENDER_NAME:-PlayLoop Sports}
+          API_BASE_URL=${API_BASE_URL:-https://playloop-i1kp.onrender.com/}
+          EOF
+
+      - name: Build Debug APK
+        run: gradle assembleDebug --no-daemon
+
+      - name: Run Unit Tests
+        run: gradle testDebugUnitTest --no-daemon
+
+      - name: Upload PlayLoop APK Artifact
+        uses: actions/upload-artifact@v4
+        with:
+          name: playloop-app-debug
+          path: app/build/outputs/apk/debug/app-debug.apk
+          if-no-files-found: error
