@@ -178,16 +178,16 @@ router.post('/book', async (req, res) => {
       });
     }
 
-    const existingConfirmed = await Booking.findOne({
+    const existingActive = await Booking.findOne({
       facilityId: facility.id,
       date: existingSlot.date,
       startTime: existingSlot.startTime,
       sport: chosenSport,
-      status: 'CONFIRMED'
+      status: { $in: ['PENDING', 'CONFIRMED'] }
     });
-    if (existingConfirmed) {
+    if (existingActive) {
       return res.status(409).json({
-        error: `${chosenSport} is already booked for ${existingSlot.startTime}–${existingSlot.endTime}. Select a different sport or time slot.`
+        error: `${chosenSport} is already reserved for ${existingSlot.startTime}–${existingSlot.endTime}. Select a different sport or time slot.`
       });
     }
 
@@ -204,7 +204,7 @@ router.post('/book', async (req, res) => {
       startTime: existingSlot.startTime,
       endTime: existingSlot.endTime,
       totalAmountPaise: existingSlot.pricePaise,
-      status: 'CONFIRMED',
+      status: 'PENDING',
       createdAt: Date.now()
     });
 
@@ -231,16 +231,22 @@ router.post('/book', async (req, res) => {
       {
         id: fullId('notif'),
         userId,
-        title: `Booking Confirmed: ${facility.name}`,
-        message: `Ref ${bookingRef} (${chosenSport}) confirmed for ${existingSlot.date} (${existingSlot.startTime} - ${existingSlot.endTime}). Paid ₹${priceInRupees}.`,
-        type: 'BOOKING'
+        title: `Booking Request Sent: ${facility.name}`,
+        message: `Ref ${bookingRef} (${chosenSport}) for ${existingSlot.date} (${existingSlot.startTime} - ${existingSlot.endTime}, ₹${priceInRupees}) is awaiting owner confirmation.`,
+        type: 'BOOKING',
+        referenceId: booking.id,
+        requestStatus: 'PENDING'
       },
       {
         id: fullId('notif'),
         userId: facility.ownerId,
-        title: 'New Reservation Received',
-        message: `${userName} reserved ${chosenSport} on ${existingSlot.date} (${existingSlot.startTime} - ${existingSlot.endTime}) at ${facility.name}. Ref: ${bookingRef}.`,
-        type: 'BOOKING'
+        title: `New Booking Request (${chosenSport})`,
+        message: `${userName} requested ${existingSlot.date} (${existingSlot.startTime} - ${existingSlot.endTime}) at ${facility.name}. Ref: ${bookingRef}. Please confirm or decline.`,
+        type: 'BOOKING',
+        referenceId: booking.id,
+        senderId: userId,
+        senderName: userName,
+        requestStatus: 'PENDING'
       }
     ]);
 
@@ -326,27 +332,38 @@ router.patch('/bookings/:bookingId/status', async (req, res) => {
       await releaseSportFromSlot(booking);
     }
 
+    if (status === 'CONFIRMED' || status === 'CANCELLED') {
+      await InAppNotification.updateMany(
+        { referenceId: booking.id, type: 'BOOKING', requestStatus: 'PENDING' },
+        { $set: { requestStatus: status === 'CONFIRMED' ? 'ACCEPTED' : 'DECLINED', isRead: true } }
+      );
+    }
+
     const title =
-      status === 'COMPLETED'
-        ? 'Match Checked In / Completed'
-        : status === 'CANCELLED'
-          ? 'Reservation Cancelled by Owner'
-          : 'Booking Status Updated';
+      status === 'CONFIRMED'
+        ? `Booking Confirmed: ${booking.facilityName}`
+        : status === 'COMPLETED'
+          ? `Session Completed at ${booking.facilityName} — Rate Players!`
+          : status === 'CANCELLED'
+            ? 'Reservation Cancelled / Declined'
+            : 'Booking Status Updated';
     const message =
-      status === 'COMPLETED'
-        ? `Your session at ${booking.facilityName} (${booking.date}) was marked completed. Thanks for playing!`
-        : status === 'CANCELLED'
-          ? `Your booking Ref ${booking.bookingReference} at ${booking.facilityName} was cancelled by the venue owner.`
-          : `Booking Ref ${booking.bookingReference} is now ${status}.`;
+      status === 'CONFIRMED'
+        ? `Great news! Your ${booking.sport} booking Ref ${booking.bookingReference} at ${booking.facilityName} (${booking.date}, ${booking.startTime}–${booking.endTime}) is confirmed.`
+        : status === 'COMPLETED'
+          ? `Your ${booking.sport} session at ${booking.facilityName} (${booking.date}, ${booking.startTime}–${booking.endTime}) is completed. Rate teammates you played with to boost profiles!`
+          : status === 'CANCELLED'
+            ? `Your ${booking.sport} booking Ref ${booking.bookingReference} at ${booking.facilityName} was cancelled by the venue owner.`
+            : `Booking Ref ${booking.bookingReference} is now ${status}.`;
 
     await InAppNotification.create({
       id: fullId('notif'),
       userId: booking.userId,
       title,
       message,
-      type: 'BOOKING',
+      type: status === 'COMPLETED' ? 'RATING_REMINDER' : 'BOOKING',
       referenceId: booking.id,
-      senderId: ownerId || null,
+      senderId: ownerId || booking.facilityId,
       senderName: booking.facilityName,
       requestStatus: status
     });

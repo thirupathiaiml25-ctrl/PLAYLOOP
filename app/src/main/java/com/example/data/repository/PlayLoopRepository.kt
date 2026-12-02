@@ -382,22 +382,25 @@ class PlayLoopRepository(
         bookingDao.updateBooking(booking.copy(status = newStatus))
 
         val title = when (newStatus) {
-            "COMPLETED" -> "Match Checked In / Completed"
+            "CONFIRMED" -> "Booking Confirmed! ✅"
+            "COMPLETED" -> "Slot Session Completed — Rate Players!"
             "CANCELLED" -> "Reservation Cancelled by Owner"
             else -> "Booking Status Updated"
         }
         val msg = when (newStatus) {
-            "COMPLETED" -> "Your session at ${booking.facilityName} (${booking.date}) was marked completed. Thanks for playing!"
+            "CONFIRMED" -> "Your ${booking.sport} reservation (Ref ${booking.bookingReference}) at ${booking.facilityName} on ${booking.date} (${booking.startTime}) is confirmed!"
+            "COMPLETED" -> "Your ${booking.sport} session at ${booking.facilityName} (${booking.date}) is completed. Rate your fellow players to boost community profiles!"
             "CANCELLED" -> "Your booking Ref ${booking.bookingReference} at ${booking.facilityName} was cancelled by the venue owner."
             else -> "Booking Ref ${booking.bookingReference} is now $newStatus."
         }
+        val notifType = if (newStatus == "COMPLETED") "RATING_REMINDER" else "BOOKING"
         notificationDao.insertNotification(
             InAppNotificationEntity(
                 id = "notif_${UUID.randomUUID()}",
                 userId = booking.userId,
                 title = title,
                 message = msg,
-                type = "BOOKING",
+                type = notifType,
                 referenceId = booking.id,
                 senderId = ownerId,
                 senderName = booking.facilityName,
@@ -497,7 +500,7 @@ class PlayLoopRepository(
             startTime = startTime,
             endTime = endTime,
             totalAmountPaise = slot.pricePaise,
-            status = "CONFIRMED"
+            status = "PENDING"
         )
         bookingDao.insertBooking(booking)
 
@@ -506,9 +509,13 @@ class PlayLoopRepository(
             InAppNotificationEntity(
                 id = "notif_${UUID.randomUUID()}",
                 userId = userId,
-                title = "Booking Confirmed: ${facility.name}",
-                message = "Ref $bookingRef confirmed for $date ($startTime - $endTime). Paid ₹$priceInRupees.",
-                type = "BOOKING"
+                title = "Booking Request Sent: ${facility.name}",
+                message = "Request $bookingRef for $chosenSport on $date ($startTime - $endTime) is awaiting owner confirmation. Payable ₹$priceInRupees.",
+                type = "BOOKING",
+                referenceId = bookingId,
+                senderId = facility.ownerId,
+                senderName = facility.name,
+                requestStatus = "PENDING"
             )
         )
 
@@ -516,9 +523,13 @@ class PlayLoopRepository(
             InAppNotificationEntity(
                 id = "notif_${UUID.randomUUID()}",
                 userId = facility.ownerId,
-                title = "New Reservation Received",
-                message = "$userName reserved $date ($startTime - $endTime) at ${facility.name}. Ref: $bookingRef.",
-                type = "BOOKING"
+                title = "New Booking Request",
+                message = "$userName requested $chosenSport on $date ($startTime - $endTime) at ${facility.name}. Ref: $bookingRef. Tap to confirm.",
+                type = "BOOKING",
+                referenceId = bookingId,
+                senderId = userId,
+                senderName = userName,
+                requestStatus = "PENDING"
             )
         )
 

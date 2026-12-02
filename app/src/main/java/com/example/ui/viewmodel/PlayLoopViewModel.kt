@@ -946,7 +946,7 @@ class PlayLoopViewModel(application: Application) : AndroidViewModel(application
             result.fold(
                 onSuccess = { booking ->
                     _selectedSlot.value = null
-                    _snackbarMessage.emit("🎉 Slot booked successfully! Ref: ${booking.bookingReference}")
+                    _snackbarMessage.emit("⏳ Booking request sent! Ref: ${booking.bookingReference} (awaiting owner confirmation)")
                     _currentScreen.value = Screen.MyBookings
                 },
                 onFailure = { error ->

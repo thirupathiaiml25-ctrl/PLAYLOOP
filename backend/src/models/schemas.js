@@ -125,7 +125,7 @@ const bookingSchema = new mongoose.Schema(
 );
 bookingSchema.index(
   { facilityId: 1, date: 1, startTime: 1, sport: 1 },
-  { unique: true, partialFilterExpression: { status: 'CONFIRMED' } }
+  { unique: true, partialFilterExpression: { status: { $in: ['PENDING', 'CONFIRMED'] } } }
 );
 
 const gameSchema = new mongoose.Schema(

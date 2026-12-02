@@ -32,18 +32,22 @@ import androidx.compose.material.icons.filled.NotificationsActive
 import androidx.compose.material.icons.filled.Payments
 import androidx.compose.material.icons.filled.PersonAdd
 import androidx.compose.material.icons.filled.Star
+import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Button
 import androidx.compose.material3.ButtonDefaults
 import androidx.compose.material3.Card
 import androidx.compose.material3.CardDefaults
 import androidx.compose.material3.Icon
+import androidx.compose.material3.IconButton
 import androidx.compose.material3.OutlinedButton
+import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
@@ -79,7 +83,14 @@ fun NotificationsScreen(
     val notifications by viewModel.notifications.collectAsState()
     val unreadCount by viewModel.unreadNotificationsCount.collectAsState()
     val currentUser by viewModel.currentUser.collectAsState()
+    val allPlayers by viewModel.allPlayers.collectAsState()
     var selectedFilter by remember { mutableStateOf("ALL") }
+    var ratingDialogSessionRef by remember { mutableStateOf<String?>(null) }
+
+    val rateablePlayers = remember(allPlayers, currentUser) {
+        val playersOnly = allPlayers.filter { it.id != currentUser?.id && it.role != "OWNER" }
+        playersOnly.ifEmpty { allPlayers.filter { it.id != currentUser?.id } }
+    }
 
     val filteredList = remember(notifications, selectedFilter) {
         when (selectedFilter) {
@@ -281,6 +292,7 @@ fun NotificationsScreen(
                     items(sectionItems, key = { it.id }) { notif ->
                         CampusXNotificationCard(
                             notification = notif,
+                            isOwner = currentUser?.role == "OWNER",
                             onCardClick = {
                                 viewModel.markNotificationAsRead(notif.id)
                                 when (notif.type) {
@@ -299,7 +311,9 @@ fun NotificationsScreen(
                                         }
                                     }
                                     "RATING_REMINDER" -> {
-                                        if (!notif.referenceId.isNullOrBlank()) {
+                                        if (rateablePlayers.isNotEmpty()) {
+                                            ratingDialogSessionRef = notif.referenceId ?: "session_${notif.id}"
+                                        } else if (!notif.referenceId.isNullOrBlank()) {
                                             viewModel.selectGame(notif.referenceId)
                                         } else {
                                             viewModel.navigateTo(Screen.PlayerProfile)
@@ -313,29 +327,35 @@ fun NotificationsScreen(
                                 }
                             },
                             onAccept = {
-                                val gameId = notif.referenceId ?: return@CampusXNotificationCard
-                                if (notif.type == "JOIN_REQUEST" && !notif.senderId.isNullOrBlank()) {
+                                val refId = notif.referenceId ?: return@CampusXNotificationCard
+                                if (notif.type == "BOOKING" && currentUser?.role == "OWNER") {
+                                    viewModel.markNotificationAsRead(notif.id)
+                                    viewModel.updateOwnerBookingStatus(refId, "CONFIRMED")
+                                } else if (notif.type == "JOIN_REQUEST" && !notif.senderId.isNullOrBlank()) {
                                     viewModel.respondToJoinRequestFromNotification(
                                         notificationId = notif.id,
-                                        gameId = gameId,
+                                        gameId = refId,
                                         memberUserId = notif.senderId,
                                         accept = true
                                     )
                                 } else if (notif.type == "INVITATION") {
-                                    viewModel.respondToInvitation(notif.id, gameId, true)
+                                    viewModel.respondToInvitation(notif.id, refId, true)
                                 }
                             },
                             onDecline = {
-                                val gameId = notif.referenceId ?: return@CampusXNotificationCard
-                                if (notif.type == "JOIN_REQUEST" && !notif.senderId.isNullOrBlank()) {
+                                val refId = notif.referenceId ?: return@CampusXNotificationCard
+                                if (notif.type == "BOOKING" && currentUser?.role == "OWNER") {
+                                    viewModel.markNotificationAsRead(notif.id)
+                                    viewModel.updateOwnerBookingStatus(refId, "CANCELLED")
+                                } else if (notif.type == "JOIN_REQUEST" && !notif.senderId.isNullOrBlank()) {
                                     viewModel.respondToJoinRequestFromNotification(
                                         notificationId = notif.id,
-                                        gameId = gameId,
+                                        gameId = refId,
                                         memberUserId = notif.senderId,
                                         accept = false
                                     )
                                 } else if (notif.type == "INVITATION") {
-                                    viewModel.respondToInvitation(notif.id, gameId, false)
+                                    viewModel.respondToInvitation(notif.id, refId, false)
                                 }
                             },
                             onOpenTeamChat = {
@@ -344,6 +364,10 @@ fun NotificationsScreen(
                                     viewModel.markNotificationAsRead(notif.id)
                                     viewModel.openGameChat(gameId)
                                 }
+                            },
+                            onRatePlayers = {
+                                viewModel.markNotificationAsRead(notif.id)
+                                ratingDialogSessionRef = notif.referenceId ?: "session_${notif.id}"
                             }
                         )
                     }
@@ -354,18 +378,150 @@ fun NotificationsScreen(
             }
         }
     }
+
+    if (ratingDialogSessionRef != null) {
+        val sessionId = ratingDialogSessionRef!!
+        var selectedPlayerId by remember(sessionId, rateablePlayers) {
+            mutableStateOf(rateablePlayers.firstOrNull()?.id ?: "")
+        }
+        var skillStars by remember(sessionId) { mutableIntStateOf(5) }
+        var punctualityStars by remember(sessionId) { mutableIntStateOf(5) }
+        var sportsmanshipStars by remember(sessionId) { mutableIntStateOf(5) }
+        var feedback by remember(sessionId) { mutableStateOf("") }
+
+        AlertDialog(
+            onDismissRequest = { ratingDialogSessionRef = null },
+            title = {
+                Text("Rate Fellow Players ★", fontWeight = FontWeight.Bold)
+            },
+            text = {
+                if (rateablePlayers.isEmpty()) {
+                    Text(
+                        text = "No other players available to rate yet.",
+                        fontSize = 13.sp,
+                        color = CampusTextMuted
+                    )
+                } else {
+                    Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
+                        Text(
+                            text = "Select a player to review so their reliability and skill profile improve:",
+                            fontSize = 12.sp,
+                            color = CampusTextMuted
+                        )
+                        Row(
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .horizontalScroll(rememberScrollState()),
+                            horizontalArrangement = Arrangement.spacedBy(6.dp)
+                        ) {
+                            rateablePlayers.forEach { player ->
+                                val isPicked = player.id == selectedPlayerId
+                                Surface(
+                                    color = if (isPicked) CampusPrimary else CampusPrimaryTint,
+                                    shape = RoundedCornerShape(10.dp),
+                                    modifier = Modifier.clickable { selectedPlayerId = player.id }
+                                ) {
+                                    Text(
+                                        text = player.displayName,
+                                        color = if (isPicked) Color.White else CampusPrimary,
+                                        fontWeight = FontWeight.SemiBold,
+                                        fontSize = 12.sp,
+                                        modifier = Modifier.padding(horizontal = 10.dp, vertical = 6.dp)
+                                    )
+                                }
+                            }
+                        }
+
+                        RatingStarsRow("Skill Level", skillStars) { skillStars = it }
+                        RatingStarsRow("Punctuality", punctualityStars) { punctualityStars = it }
+                        RatingStarsRow("Sportsmanship", sportsmanshipStars) { sportsmanshipStars = it }
+
+                        OutlinedTextField(
+                            value = feedback,
+                            onValueChange = { feedback = it },
+                            label = { Text("Feedback (optional)", fontSize = 12.sp) },
+                            singleLine = false,
+                            maxLines = 2,
+                            modifier = Modifier.fillMaxWidth()
+                        )
+                    }
+                }
+            },
+            confirmButton = {
+                val targetPlayer = rateablePlayers.find { it.id == selectedPlayerId }
+                Button(
+                    onClick = {
+                        if (targetPlayer != null) {
+                            viewModel.submitTeammateRating(
+                                gameId = sessionId,
+                                toUserId = targetPlayer.id,
+                                toUserName = targetPlayer.displayName,
+                                skillStars = skillStars,
+                                punctualityStars = punctualityStars,
+                                sportsmanshipStars = sportsmanshipStars,
+                                reviewText = feedback.ifBlank { "Great sportsmanship on the field!" }
+                            )
+                            ratingDialogSessionRef = null
+                        }
+                    },
+                    enabled = targetPlayer != null,
+                    colors = ButtonDefaults.buttonColors(containerColor = CampusPrimary)
+                ) {
+                    Text("Submit Rating", fontWeight = FontWeight.Bold)
+                }
+            },
+            dismissButton = {
+                TextButton(onClick = { ratingDialogSessionRef = null }) {
+                    Text("Close")
+                }
+            }
+        )
+    }
+}
+
+@Composable
+private fun RatingStarsRow(
+    label: String,
+    stars: Int,
+    onSelect: (Int) -> Unit
+) {
+    Row(
+        modifier = Modifier.fillMaxWidth(),
+        horizontalArrangement = Arrangement.SpaceBetween,
+        verticalAlignment = Alignment.CenterVertically
+    ) {
+        Text(text = label, fontSize = 12.sp, fontWeight = FontWeight.SemiBold, color = CampusInk)
+        Row(verticalAlignment = Alignment.CenterVertically) {
+            (1..5).forEach { n ->
+                IconButton(
+                    onClick = { onSelect(n) },
+                    modifier = Modifier.size(30.dp)
+                ) {
+                    Icon(
+                        imageVector = Icons.Filled.Star,
+                        contentDescription = "$n stars",
+                        tint = if (n <= stars) Color(0xFFF59E0B) else Color(0xFFCBD5E1),
+                        modifier = Modifier.size(20.dp)
+                    )
+                }
+            }
+        }
+    }
 }
 
 @Composable
 fun CampusXNotificationCard(
     notification: InAppNotificationEntity,
+    isOwner: Boolean = false,
     onCardClick: () -> Unit,
     onAccept: () -> Unit,
     onDecline: () -> Unit,
-    onOpenTeamChat: () -> Unit
+    onOpenTeamChat: () -> Unit,
+    onRatePlayers: () -> Unit
 ) {
     val isActionableRequest = (notification.type == "JOIN_REQUEST" && !notification.senderId.isNullOrBlank() && !notification.referenceId.isNullOrBlank()) ||
-        (notification.type == "INVITATION" && !notification.referenceId.isNullOrBlank())
+        (notification.type == "INVITATION" && !notification.referenceId.isNullOrBlank()) ||
+        (isOwner && notification.type == "BOOKING" && !notification.referenceId.isNullOrBlank())
 
     val (icon, iconColor, bgColor) = when (notification.type) {
         "JOIN_REQUEST", "INVITATION" -> Triple(Icons.Filled.PersonAdd, CampusPrimary, CampusPrimaryTint)
@@ -509,7 +665,11 @@ fun CampusXNotificationCard(
                                 Icon(Icons.Filled.Check, contentDescription = null, modifier = Modifier.size(15.dp))
                                 Spacer(modifier = Modifier.width(4.dp))
                                 Text(
-                                    text = if (notification.type == "INVITATION") "Accept & Join" else "Accept",
+                                    text = when (notification.type) {
+                                        "INVITATION" -> "Accept & Join"
+                                        "BOOKING" -> "Confirm Booking"
+                                        else -> "Accept"
+                                    },
                                     fontWeight = FontWeight.Bold,
                                     fontSize = 12.sp
                                 )
@@ -580,6 +740,33 @@ fun CampusXNotificationCard(
                                 modifier = Modifier.padding(horizontal = 10.dp, vertical = 4.dp)
                             )
                         }
+                    }
+                }
+            } else if (notification.type == "RATING_REMINDER") {
+                Spacer(modifier = Modifier.height(8.dp))
+                Row(
+                    modifier = Modifier.fillMaxWidth(),
+                    horizontalArrangement = Arrangement.End
+                ) {
+                    Button(
+                        onClick = onRatePlayers,
+                        colors = ButtonDefaults.buttonColors(containerColor = CampusPrimary),
+                        shape = RoundedCornerShape(10.dp),
+                        modifier = Modifier.height(36.dp)
+                    ) {
+                        Icon(
+                            Icons.Filled.Star,
+                            contentDescription = null,
+                            tint = Color(0xFFFBBF24),
+                            modifier = Modifier.size(15.dp)
+                        )
+                        Spacer(modifier = Modifier.width(5.dp))
+                        Text(
+                            text = "Rate Players",
+                            color = Color.White,
+                            fontSize = 12.sp,
+                            fontWeight = FontWeight.Bold
+                        )
                     }
                 }
             } else if (notification.type == "APPROVAL" && !notification.referenceId.isNullOrBlank()) {

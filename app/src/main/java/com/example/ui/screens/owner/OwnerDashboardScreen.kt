@@ -95,7 +95,14 @@ fun OwnerDashboardScreen(
         .filter { it.status == "CONFIRMED" || it.status == "COMPLETED" }
         .sumOf { it.totalAmountPaise }
     val totalRevenueRupees = totalRevenuePaise / 100
-    val todayBookingsCount = ownerBookings.count { it.date == selectedDate && it.status != "CANCELLED" }
+    val selectedDateActiveBookings = ownerBookings.filter { it.date == selectedDate && it.status != "CANCELLED" }
+    val currentFacBookedSlotCount = slots.count { slot ->
+        slot.isBooked ||
+            slot.bookedSports.isNotBlank() ||
+            selectedDateActiveBookings.any { b -> b.facilityId == slot.facilityId && b.startTime == slot.startTime }
+    }
+    val todayBookingsCount = maxOf(selectedDateActiveBookings.size, currentFacBookedSlotCount)
+    val todayPendingCount = selectedDateActiveBookings.count { it.status == "PENDING" }
 
     Column(
         modifier = modifier
@@ -181,7 +188,11 @@ fun OwnerDashboardScreen(
                         Column(modifier = Modifier.padding(12.dp)) {
                             Text("Today's Slots", fontSize = 11.sp, color = Color(0xFF94A3B8))
                             Text("$todayBookingsCount Booked", fontWeight = FontWeight.Black, fontSize = 16.sp, color = PlayCyan)
-                            Text(selectedDate, fontSize = 10.sp, color = Color(0xFF64748B))
+                            Text(
+                                text = if (todayPendingCount > 0) "$todayPendingCount pending • $selectedDate" else selectedDate,
+                                fontSize = 10.sp,
+                                color = if (todayPendingCount > 0) Color(0xFFFBBF24) else Color(0xFF64748B)
+                            )
                         }
                     }
                 }
@@ -366,6 +377,7 @@ fun OwnerDashboardScreen(
 
                 Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
                     val currentFacilitySlots = slots.filter { it.facilityId == currentSelectedFacility.id }
+                    val facSportsCount = currentSelectedFacility.sports.split(",").map { it.trim() }.filter { it.isNotEmpty() }.size
                     if (currentFacilitySlots.isEmpty()) {
                         Text(
                             text = "No slots generated for this date.",
@@ -375,11 +387,24 @@ fun OwnerDashboardScreen(
                     } else {
                         currentFacilitySlots.forEach { slot ->
                             val isBlocked = slot.isBlocked
-                            val isBooked = slot.isBooked
+                            val slotBookings = selectedDateActiveBookings.filter {
+                                it.facilityId == slot.facilityId && it.startTime == slot.startTime
+                            }
+                            val bookedSportsList = slot.bookedSports.split(",").map { it.trim() }.filter { it.isNotEmpty() }
+                            val hasAnyBooking = slot.isBooked || bookedSportsList.isNotEmpty() || slotBookings.isNotEmpty()
+                            val hasPending = slotBookings.any { it.status == "PENDING" }
+                            val isFullyBooked = slot.isBooked || (facSportsCount > 0 && bookedSportsList.size >= facSportsCount)
+                            val sportsLabel = bookedSportsList.ifEmpty { slotBookings.map { it.sport }.distinct() }.joinToString(", ")
+                            val bookedCountForSlot = maxOf(bookedSportsList.size, slotBookings.size)
 
                             Card(
                                 colors = CardDefaults.cardColors(
-                                    containerColor = if (isBlocked) Color(0xFFF1F5F9) else if (isBooked) Color(0xFFFEF2F2) else MaterialTheme.colorScheme.surface
+                                    containerColor = when {
+                                        isBlocked -> Color(0xFFF1F5F9)
+                                        hasPending -> Color(0xFFFFFBEB)
+                                        hasAnyBooking -> Color(0xFFFEF2F2)
+                                        else -> MaterialTheme.colorScheme.surface
+                                    }
                                 ),
                                 shape = RoundedCornerShape(10.dp),
                                 modifier = Modifier.fillMaxWidth()
@@ -398,13 +423,27 @@ fun OwnerDashboardScreen(
                                             fontSize = 13.sp
                                         )
                                         Text(
-                                            text = if (isBooked) "Reserved (${slot.bookingReference})" else if (isBlocked) "Closed / Under Maintenance" else "Available (₹${slot.pricePaise / 100})",
+                                            text = when {
+                                                hasAnyBooking -> {
+                                                    val prefix = if (hasPending) "Pending" else "Booked"
+                                                    val sportsDetail = if (sportsLabel.isNotBlank()) " ($sportsLabel)" else ""
+                                                    val countDetail = if (facSportsCount > 1) "$bookedCountForSlot/$facSportsCount " else ""
+                                                    "$countDetail$prefix$sportsDetail"
+                                                }
+                                                isBlocked -> "Closed / Under Maintenance"
+                                                else -> "Available (₹${slot.pricePaise / 100})"
+                                            },
                                             fontSize = 11.sp,
-                                            color = if (isBooked) Color(0xFF991B1B) else if (isBlocked) Color(0xFF64748B) else PlayGreenDark
+                                            color = when {
+                                                hasPending -> Color(0xFFB45309)
+                                                hasAnyBooking -> Color(0xFF991B1B)
+                                                isBlocked -> Color(0xFF64748B)
+                                                else -> PlayGreenDark
+                                            }
                                         )
                                     }
 
-                                    if (!isBooked) {
+                                    if (!hasAnyBooking) {
                                         OutlinedButton(
                                             onClick = { viewModel.toggleSlotMaintenance(slot.id, isBlocked) },
                                             shape = RoundedCornerShape(8.dp),
@@ -424,10 +463,17 @@ fun OwnerDashboardScreen(
                                             )
                                         }
                                     } else {
-                                        Surface(color = Color(0xFFDCFCE7), shape = RoundedCornerShape(6.dp)) {
+                                        Surface(
+                                            color = if (hasPending) Color(0xFFFEF3C7) else Color(0xFFDCFCE7),
+                                            shape = RoundedCornerShape(6.dp)
+                                        ) {
                                             Text(
-                                                text = "BOOKED",
-                                                color = Color(0xFF166534),
+                                                text = when {
+                                                    hasPending -> "PENDING"
+                                                    isFullyBooked -> "BOOKED"
+                                                    else -> "PARTIAL"
+                                                },
+                                                color = if (hasPending) Color(0xFF92400E) else Color(0xFF166534),
                                                 fontSize = 11.sp,
                                                 fontWeight = FontWeight.Bold,
                                                 modifier = Modifier.padding(horizontal = 8.dp, vertical = 4.dp)
@@ -489,7 +535,11 @@ fun OwnerDashboardScreen(
                                     Surface(color = PlayNavyDark, shape = RoundedCornerShape(4.dp)) {
                                         Text(
                                             text = "${bk.bookingReference} • ${bk.status}",
-                                            color = if (bk.status == "CANCELLED") Color(0xFFF87171) else PlayGreen,
+                                            color = when (bk.status) {
+                                                "CANCELLED" -> Color(0xFFF87171)
+                                                "PENDING" -> Color(0xFFFBBF24)
+                                                else -> PlayGreen
+                                            },
                                             fontSize = 10.sp,
                                             fontWeight = FontWeight.Bold,
                                             modifier = Modifier.padding(horizontal = 6.dp, vertical = 2.dp)
@@ -504,9 +554,10 @@ fun OwnerDashboardScreen(
                                     horizontalArrangement = Arrangement.SpaceBetween
                                 ) {
                                     Text(
-                                        text = "Player: ${bk.userName} • ${bk.date} (${bk.startTime} - ${bk.endTime})",
+                                        text = "${bk.sport} • ${bk.userName} • ${bk.date} (${bk.startTime} - ${bk.endTime})",
                                         fontSize = 12.sp,
-                                        color = MaterialTheme.colorScheme.onSurfaceVariant
+                                        color = MaterialTheme.colorScheme.onSurfaceVariant,
+                                        modifier = Modifier.weight(1f)
                                     )
                                     Text(
                                         text = "₹${bk.totalAmountPaise / 100}",
@@ -516,7 +567,30 @@ fun OwnerDashboardScreen(
                                     )
                                 }
 
-                                if (bk.status == "CONFIRMED") {
+                                if (bk.status == "PENDING") {
+                                    Spacer(modifier = Modifier.height(10.dp))
+                                    Row(
+                                        modifier = Modifier.fillMaxWidth(),
+                                        horizontalArrangement = Arrangement.spacedBy(8.dp)
+                                    ) {
+                                        Button(
+                                            onClick = { viewModel.updateOwnerBookingStatus(bk.id, "CONFIRMED") },
+                                            colors = ButtonDefaults.buttonColors(containerColor = PlayGreen),
+                                            shape = RoundedCornerShape(8.dp),
+                                            modifier = Modifier.weight(1f)
+                                        ) {
+                                            Icon(Icons.Filled.CheckCircle, contentDescription = null, tint = PlayNavyDark, modifier = Modifier.size(14.dp))
+                                            Spacer(modifier = Modifier.width(4.dp))
+                                            Text("Confirm Booking", color = PlayNavyDark, fontSize = 11.sp, fontWeight = FontWeight.Bold)
+                                        }
+                                        OutlinedButton(
+                                            onClick = { viewModel.updateOwnerBookingStatus(bk.id, "CANCELLED") },
+                                            shape = RoundedCornerShape(8.dp)
+                                        ) {
+                                            Text("Decline", color = Color(0xFFEF4444), fontSize = 11.sp)
+                                        }
+                                    }
+                                } else if (bk.status == "CONFIRMED") {
                                     Spacer(modifier = Modifier.height(10.dp))
                                     Row(
                                         modifier = Modifier.fillMaxWidth(),

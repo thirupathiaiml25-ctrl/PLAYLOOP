@@ -237,6 +237,9 @@ fun FacilityDetailScreen(
 
         // Grid of slots
         Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+            val facilitySportsCount = remember(fac.sports) {
+                fac.sports.split(",").map { it.trim() }.filter { it.isNotEmpty() }.size
+            }
             slots.chunked(3).forEach { rowSlots ->
                 Row(
                     modifier = Modifier.fillMaxWidth(),
@@ -244,7 +247,8 @@ fun FacilityDetailScreen(
                 ) {
                     rowSlots.forEach { slot ->
                         val isSelected = selectedSlot?.id == slot.id
-                        val isBooked = slot.isBooked
+                        val bookedCount = slot.bookedSports.split(",").map { it.trim() }.filter { it.isNotEmpty() }.size
+                        val isBooked = slot.isBooked || (facilitySportsCount > 0 && bookedCount >= facilitySportsCount)
                         val isBlocked = slot.isBlocked
 
                         val containerColor = when {
@@ -292,8 +296,13 @@ fun FacilityDetailScreen(
                                 )
                                 Spacer(modifier = Modifier.height(2.dp))
                                 Text(
-                                    text = if (isBooked) "Booked" else if (isBlocked) "Closed" else "₹${slot.pricePaise / 100}",
-                                    fontSize = 11.sp,
+                                    text = when {
+                                        isBooked -> "Booked"
+                                        isBlocked -> "Closed"
+                                        bookedCount > 0 && facilitySportsCount > 0 -> "$bookedCount/$facilitySportsCount booked • ₹${slot.pricePaise / 100}"
+                                        else -> "₹${slot.pricePaise / 100}"
+                                    },
+                                    fontSize = 10.sp,
                                     color = if (isSelected) PlayGreen else textColor
                                 )
                             }
@@ -370,7 +379,7 @@ fun FacilityDetailScreen(
         AlertDialog(
             onDismissRequest = { showConfirmDialog = false },
             title = {
-                Text("Confirm Slot Reservation", fontWeight = FontWeight.Bold)
+                Text("Request Slot Reservation", fontWeight = FontWeight.Bold)
             },
             text = {
                 Column {
@@ -407,6 +416,7 @@ fun FacilityDetailScreen(
                             )
                         }
                     }
+                    Text("Each sport can be booked once per slot; requests are confirmed by the ground owner.", fontSize = 11.sp, color = MaterialTheme.colorScheme.onSurfaceVariant)
                 }
             },
             confirmButton = {
@@ -421,7 +431,7 @@ fun FacilityDetailScreen(
                     colors = ButtonDefaults.buttonColors(containerColor = PlayGreen),
                     modifier = Modifier.testTag("dialog_confirm_button")
                 ) {
-                    Text("Confirm & Book", color = PlayNavyDark, fontWeight = FontWeight.Bold)
+                    Text("Confirm & Request", color = PlayNavyDark, fontWeight = FontWeight.Bold)
                 }
             },
             dismissButton = {

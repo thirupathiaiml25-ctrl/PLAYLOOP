@@ -586,6 +586,8 @@
       radarFilter: 'ALL',
       radarData: { facilities: [], players: [] },
       selectedRadarItem: null,
+      ownerSelectedDate: null,
+      ratingDraft: null,
       activeTab: 'auth',
       chatPollTimer: null
     };
@@ -1103,7 +1105,7 @@
         </div>
         <div class="row" style="justify-content:flex-end;">
           <button class="btn btn-outline btn-sm" onclick="closeModal()">Cancel</button>
-          <button class="btn btn-emerald btn-sm" ${!selectedSport ? 'disabled' : ''} onclick="confirmBookingModal()">Confirm & Book Slot</button>
+          <button class="btn btn-emerald btn-sm" ${!selectedSport ? 'disabled' : ''} onclick="confirmBookingModal()">Request Booking</button>
         </div>
       `);
     }
@@ -1123,7 +1125,7 @@
         closeModal();
         state.bookingDraft = null;
         await syncAll(true);
-        toast(`Booked ${res.booking.sport}! Ref: ${res.booking.bookingReference}`);
+        toast(`Booking request sent for ${res.booking.sport} (Ref: ${res.booking.bookingReference}) — awaiting owner confirmation.`);
       } catch (e) { toast(e.message, true); }
     }
 
@@ -1250,27 +1252,109 @@
       } catch (e) { toast(e.message, true); }
     }
 
-    async function submitRating(gameId, toUserId, toUserName) {
+    function openRatingModal(sessionId, presetUserId = '', presetUserName = '') {
       if (!state.user) return toast('Please sign in first', true);
-      const stars = Number(prompt(`Rate ${toUserName} (1-5 stars):`, '5'));
-      if (!stars || stars < 1 || stars > 5) return;
-      const feedback = prompt('Short feedback:', 'Great teammate!') || '';
+      const gmUsers = state.gameMembers
+        .filter(m => m.gameId === sessionId && m.requestStatus === 'ACCEPTED' && m.userId !== state.user.id)
+        .map(m => ({ id: m.userId, displayName: m.userName, sportLabel: 'Squad Teammate' }));
+      const otherPlayers = (state.players || [])
+        .filter(p => p.id !== state.user.id && p.role !== 'OWNER')
+        .map(p => ({ id: p.id, displayName: p.displayName, sportLabel: `${p.favoriteSports || 'Sports'} • ★ ${p.ratingAverage ?? 5}` }));
+      const candidateMap = new Map();
+      [...gmUsers, ...otherPlayers].forEach(c => {
+        if (c.id && !candidateMap.has(c.id)) candidateMap.set(c.id, c);
+      });
+      if (presetUserId && !candidateMap.has(presetUserId)) {
+        candidateMap.set(presetUserId, { id: presetUserId, displayName: presetUserName || 'Player', sportLabel: 'Player' });
+      }
+      const candidates = Array.from(candidateMap.values());
+      if (!candidates.length) {
+        return toast('No other players found to rate yet.', true);
+      }
+      const selectedId = (presetUserId && candidateMap.has(presetUserId)) ? presetUserId : candidates[0].id;
+      state.ratingDraft = {
+        sessionId: sessionId || `session_${Date.now()}`,
+        toUserId: selectedId,
+        candidates,
+        skillStars: 5,
+        punctualityStars: 5,
+        sportsmanshipStars: 5,
+        feedback: ''
+      };
+      renderRatingModal();
+    }
+
+    function setRatingField(field, val) {
+      if (!state.ratingDraft) return;
+      state.ratingDraft[field] = val;
+      renderRatingModal();
+    }
+
+    function renderRatingModal() {
+      const d = state.ratingDraft;
+      if (!d) return;
+      const starRow = (field, label, val) => `
+        <div class="between" style="margin-bottom:8px;">
+          <span style="font-size:13px;font-weight:700;">${esc(label)}</span>
+          <div class="row" style="gap:4px;">
+            ${[1,2,3,4,5].map(n => `
+              <button type="button" class="btn btn-sm ${n <= val ? 'btn-primary' : 'btn-outline'}" style="padding:4px 9px;" onclick="setRatingField('${field}',${n})">${n}★</button>
+            `).join('')}
+          </div>
+        </div>
+      `;
+      openModal(`
+        <h2 style="margin:0 0 6px 0;">★ Rate Your Fellow Player</h2>
+        <div class="muted" style="margin-bottom:12px;">Your review helps build player profiles and reliability scores across the community.</div>
+        <div style="margin-bottom:12px;">
+          <label>Select Player to Rate *</label>
+          <select id="rate-player-sel" onchange="setRatingField('toUserId', this.value)">
+            ${d.candidates.map(c => `<option value="${esc(c.id)}" ${c.id === d.toUserId ? 'selected' : ''}>${esc(c.displayName)} (${esc(c.sportLabel)})</option>`).join('')}
+          </select>
+        </div>
+        ${starRow('skillStars', 'Skill Level', d.skillStars)}
+        ${starRow('punctualityStars', 'Punctuality', d.punctualityStars)}
+        ${starRow('sportsmanshipStars', 'Sportsmanship', d.sportsmanshipStars)}
+        <div style="margin-bottom:14px;">
+          <label>Feedback (optional)</label>
+          <textarea id="rate-feedback-txt" rows="2" placeholder="Great team spirit and fair play!" oninput="if(state.ratingDraft)state.ratingDraft.feedback=this.value">${esc(d.feedback)}</textarea>
+        </div>
+        <div class="row" style="justify-content:flex-end;">
+          <button class="btn btn-outline btn-sm" onclick="closeModal()">Cancel</button>
+          <button class="btn btn-emerald btn-sm" onclick="submitRatingModal()">Submit Rating</button>
+        </div>
+      `);
+    }
+
+    async function submitRatingModal() {
+      const d = state.ratingDraft;
+      if (!state.user || !d) return;
+      const picked = d.candidates.find(c => c.id === d.toUserId);
+      const toUserName = picked?.displayName || 'Player';
+      const feedbackEl = document.getElementById('rate-feedback-txt');
+      const feedback = (feedbackEl ? feedbackEl.value : d.feedback || '').trim();
       try {
-        await api(`/api/games/${encodeURIComponent(gameId)}/ratings`, {
+        await api(`/api/games/${encodeURIComponent(d.sessionId)}/ratings`, {
           method: 'POST',
           body: JSON.stringify({
             fromUserId: state.user.id,
-            toUserId,
+            toUserId: d.toUserId,
             toUserName,
-            skillStars: stars,
-            punctualityStars: stars,
-            sportsmanshipStars: stars,
+            skillStars: d.skillStars,
+            punctualityStars: d.punctualityStars,
+            sportsmanshipStars: d.sportsmanshipStars,
             feedback
           })
         });
+        closeModal();
+        state.ratingDraft = null;
         await syncAll(true);
-        toast(`Rated ${toUserName} ${stars}★!`);
+        toast(`Rated ${toUserName}! Their profile score has been updated.`);
       } catch (e) { toast(e.message, true); }
+    }
+
+    async function submitRating(gameId, toUserId, toUserName) {
+      openRatingModal(gameId, toUserId, toUserName);
     }
 
     // NOTIFICATIONS
@@ -1384,8 +1468,18 @@
     }
 
     // HELPERS & RENDERERS
+    function localTodayStr() {
+      const now = new Date();
+      const y = now.getFullYear();
+      const m = String(now.getMonth() + 1).padStart(2, '0');
+      const d = String(now.getDate()).padStart(2, '0');
+      return `${y}-${m}-${d}`;
+    }
+
     function defaultDate() {
-      return state.slots[0]?.date || new Date().toISOString().slice(0, 10);
+      const today = localTodayStr();
+      if (state.slots.some(s => s.date === today)) return today;
+      return state.slots[0]?.date || today;
     }
 
     function next7Dates() {
@@ -1394,7 +1488,10 @@
       for (let i = 0; i < 7; i++) {
         const d = new Date(now);
         d.setDate(now.getDate() + i);
-        out.push(d.toISOString().slice(0, 10));
+        const y = d.getFullYear();
+        const m = String(d.getMonth() + 1).padStart(2, '0');
+        const day = String(d.getDate()).padStart(2, '0');
+        out.push(`${y}-${m}-${day}`);
       }
       return out;
     }
@@ -1583,19 +1680,23 @@
       if (!box) return;
       if (!state.user) { box.innerHTML = '<div class="card muted">Sign in to view your bookings.</div>'; return; }
       const mine = state.bookings.filter(b => b.userId === state.user.id);
-      box.innerHTML = mine.map(b => `
+      box.innerHTML = mine.map(b => {
+        const chipCls = (b.status === 'CONFIRMED' || b.status === 'COMPLETED') ? 'ok' : b.status === 'PENDING' ? 'warn' : b.status === 'CANCELLED' ? 'err' : '';
+        const statusHint = b.status === 'PENDING' ? ' • Awaiting owner confirmation' : '';
+        return `
         <div class="card between">
           <div>
             <div class="row">
               <strong style="font-size:14px;">${esc(b.facilityName)}</strong>
               <span class="chip">${esc(b.sport)}</span>
-              <span class="chip ${b.status === 'CONFIRMED' ? 'ok' : b.status === 'CANCELLED' ? 'err' : ''}">${esc(b.status)}</span>
+              <span class="chip ${chipCls}">${esc(b.status)}</span>
             </div>
-            <div class="muted" style="margin-top:4px;">Ref: <strong>${esc(b.bookingReference)}</strong> • ${esc(b.date)} (${esc(b.startTime)}–${esc(b.endTime)}) • ₹${Math.floor(b.totalAmountPaise/100)}</div>
+            <div class="muted" style="margin-top:4px;">Ref: <strong>${esc(b.bookingReference)}</strong> • ${esc(b.date)} (${esc(b.startTime)}–${esc(b.endTime)}) • ₹${Math.floor(b.totalAmountPaise/100)}${esc(statusHint)}</div>
           </div>
-          ${b.status === 'CONFIRMED' ? `<button class="btn btn-danger btn-sm" onclick="cancelBooking('${esc(b.id)}')">Cancel Booking</button>` : ''}
+          ${(b.status === 'PENDING' || b.status === 'CONFIRMED') ? `<button class="btn btn-danger btn-sm" onclick="cancelBooking('${esc(b.id)}')">Cancel Booking</button>` : ''}
         </div>
-      `).join('') || '<div class="card muted">No bookings yet. Reserve a slot in Sports Grounds!</div>';
+      `;
+      }).join('') || '<div class="card muted">No bookings yet. Reserve a slot in Sports Grounds!</div>';
     }
 
     function renderGames() {
@@ -1693,11 +1794,23 @@
       const box = document.getElementById('alerts-container');
       if (!box) return;
       if (!state.user) { box.innerHTML = '<div class="card muted">Sign in to view notifications.</div>'; return; }
-      box.innerHTML = state.notifications.map(n => `
+      const myFacIds = new Set(state.facilities.filter(f => f.ownerId === state.user.id).map(f => f.id));
+      box.innerHTML = state.notifications.map(n => {
+        const chipCls = (n.requestStatus === 'ACCEPTED' || n.requestStatus === 'CONFIRMED' || n.requestStatus === 'COMPLETED')
+          ? 'ok'
+          : (n.requestStatus === 'DECLINED' || n.requestStatus === 'CANCELLED')
+            ? 'err'
+            : n.requestStatus === 'PENDING' ? 'warn' : '';
+        const bookingObj = n.type === 'BOOKING' && n.referenceId ? state.bookings.find(b => b.id === n.referenceId) : null;
+        const canOwnerConfirm = state.user.role === 'OWNER'
+          && n.type === 'BOOKING'
+          && n.referenceId
+          && (bookingObj ? (myFacIds.has(bookingObj.facilityId) && bookingObj.status === 'PENDING') : n.requestStatus === 'PENDING');
+        return `
         <div class="card" style="background:${n.isRead ? '#fff' : '#f5f3ff'};">
           <div class="between">
             <strong>${esc(n.title)}</strong>
-            <span class="chip ${n.requestStatus==='ACCEPTED' ? 'ok' : n.requestStatus==='DECLINED' ? 'err' : ''}">${esc(n.type)}</span>
+            <span class="chip ${chipCls}">${esc(n.type)}</span>
           </div>
           <div class="muted" style="margin:4px 0 8px 0;">${esc(n.message)}</div>
           <div class="row">
@@ -1709,10 +1822,23 @@
               <button class="btn btn-primary btn-sm" onclick="respondJoin('${esc(n.referenceId)}','${esc(n.senderId)}',true)">Approve</button>
               <button class="btn btn-outline btn-sm" onclick="respondJoin('${esc(n.referenceId)}','${esc(n.senderId)}',false)">Decline</button>
             ` : ''}
+            ${canOwnerConfirm ? `
+              <button class="btn btn-emerald btn-sm" onclick="updateBookingStatus('${esc(n.referenceId)}','CONFIRMED')">Confirm Booking</button>
+              <button class="btn btn-danger btn-sm" onclick="updateBookingStatus('${esc(n.referenceId)}','CANCELLED')">Decline</button>
+            ` : ''}
+            ${n.type === 'RATING_REMINDER' ? `
+              <button class="btn btn-primary btn-sm" onclick="openRatingModal('${esc(n.referenceId || '')}')">★ Rate Players</button>
+            ` : ''}
             ${!n.isRead ? `<button class="btn btn-soft btn-sm" onclick="markRead('${esc(n.id)}')">Mark Read</button>` : ''}
           </div>
         </div>
-      `).join('') || '<div class="card muted">No notifications yet.</div>';
+      `;
+      }).join('') || '<div class="card muted">No notifications yet.</div>';
+    }
+
+    function setOwnerDate(dateStr) {
+      state.ownerSelectedDate = dateStr;
+      renderOwner();
     }
 
     function renderOwner() {
@@ -1726,9 +1852,46 @@
       const myFacs = state.facilities.filter(f => f.ownerId === state.user.id);
       const myFacIds = new Set(myFacs.map(f => f.id));
       const facBookings = state.bookings.filter(b => myFacIds.has(b.facilityId));
-      const today = defaultDate();
+      const today = state.ownerSelectedDate || localTodayStr();
+      const dateOptions = Array.from(new Set([
+        ...next7Dates(),
+        ...state.slots.filter(s => myFacIds.has(s.facilityId)).map(s => s.date),
+        ...facBookings.map(b => b.date)
+      ])).sort();
+
+      const todaySlotsAll = state.slots.filter(s => myFacIds.has(s.facilityId) && s.date === today);
+      const todayBookingsActive = facBookings.filter(b => b.date === today && b.status !== 'CANCELLED');
+      const todaySlotKeysWithBooking = new Set(todayBookingsActive.map(b => `${b.facilityId}_${b.date}_${b.startTime}`));
+      const bookedSlotsCount = todaySlotsAll.filter(s => {
+        const hasSport = (s.bookedSports || '').split(',').map(x => x.trim()).filter(Boolean).length > 0;
+        return s.isBooked || hasSport || todaySlotKeysWithBooking.has(s.id);
+      }).length;
+      const pendingCount = facBookings.filter(b => b.status === 'PENDING').length;
+      const confirmedCount = facBookings.filter(b => b.status === 'CONFIRMED').length;
+      const completedCount = facBookings.filter(b => b.status === 'COMPLETED').length;
+      const revenueRupees = Math.floor(
+        facBookings.filter(b => b.status === 'CONFIRMED' || b.status === 'COMPLETED').reduce((sum, b) => sum + (b.totalAmountPaise || 0), 0) / 100
+      );
 
       box.innerHTML = `
+        <div class="grid-3" style="margin-bottom:14px;">
+          <div class="card" style="margin-bottom:0;">
+            <div class="muted">Today's Slots (${esc(today)})</div>
+            <div style="font-size:22px;font-weight:900;color:var(--primary);">${bookedSlotsCount} / ${todaySlotsAll.length} Booked</div>
+            <div class="muted">${todayBookingsActive.length} sport booking${todayBookingsActive.length === 1 ? '' : 's'} on this date</div>
+          </div>
+          <div class="card" style="margin-bottom:0;">
+            <div class="muted">Booking Pipeline</div>
+            <div style="font-size:22px;font-weight:900;color:#b45309;">${pendingCount} Pending</div>
+            <div class="muted">${confirmedCount} Confirmed • ${completedCount} Completed</div>
+          </div>
+          <div class="card" style="margin-bottom:0;">
+            <div class="muted">Confirmed Revenue</div>
+            <div style="font-size:22px;font-weight:900;color:#047857;">₹${revenueRupees}</div>
+            <div class="muted">${myFacs.length} Registered Ground${myFacs.length === 1 ? '' : 's'}</div>
+          </div>
+        </div>
+
         <div class="card">
           <h3>Register New Sports Ground</h3>
           <div class="grid-3">
@@ -1746,21 +1909,55 @@
           </div>
         </div>
 
+        ${myFacs.length ? `
+          <div class="row" style="margin-bottom:10px;align-items:center;">
+            <strong style="font-size:13px;">Viewing Slots Date:</strong>
+            <select style="width:auto;min-width:150px;" onchange="setOwnerDate(this.value)">
+              ${dateOptions.map(d => `<option value="${esc(d)}" ${d === today ? 'selected' : ''}>${esc(d)}</option>`).join('')}
+            </select>
+          </div>
+        ` : ''}
+
         ${myFacs.map(f => {
           const todaySlots = state.slots.filter(s => s.facilityId === f.id && s.date === today);
+          const totalSportsCount = (f.sports || '').split(',').map(x => x.trim()).filter(Boolean).length;
+          const facTodayActive = todayBookingsActive.filter(b => b.facilityId === f.id);
+          const facTodayBookedSlotCount = todaySlots.filter(s => {
+            const hasSport = (s.bookedSports || '').split(',').map(x => x.trim()).filter(Boolean).length > 0;
+            const hasBk = facTodayActive.some(b => b.startTime === s.startTime);
+            return s.isBooked || hasSport || hasBk;
+          }).length;
           return `
             <div class="card">
               <div class="between">
-                <div><strong>${esc(f.name)}</strong> <span class="muted">(${esc(f.area)})</span></div>
+                <div>
+                  <strong>${esc(f.name)}</strong> <span class="muted">(${esc(f.area)})</span>
+                  <span class="chip ${facTodayBookedSlotCount > 0 ? 'ok' : ''}" style="margin-left:6px;">${facTodayBookedSlotCount}/${todaySlots.length} Slots Booked (${facTodayActive.length} bookings)</span>
+                </div>
                 <button class="btn btn-danger btn-sm" onclick="deleteFacility('${esc(f.id)}')">Delete</button>
               </div>
               <div class="muted" style="margin-top:4px;">Tap any open/blocked slot (${esc(today)}) to toggle maintenance:</div>
               <div class="slot-grid">
-                ${todaySlots.map(s => `
-                  <button class="slot-btn ${s.isBooked ? 'booked' : s.isBlocked ? 'blocked' : ''}" ${s.isBooked ? 'disabled' : ''} onclick="toggleBlockSlot('${esc(s.id)}',${!s.isBlocked})">
-                    ${esc(s.startTime)} ${s.isBooked ? '(Booked)' : s.isBlocked ? '(Blocked)' : '(Open)'}
+                ${todaySlots.map(s => {
+                  const slotBookings = facTodayActive.filter(b => b.startTime === s.startTime);
+                  const bookedArr = (s.bookedSports || '').split(',').map(x => x.trim()).filter(Boolean);
+                  const hasAnyBooking = s.isBooked || bookedArr.length > 0 || slotBookings.length > 0;
+                  const fullyBooked = s.isBooked || (totalSportsCount > 0 && bookedArr.length >= totalSportsCount);
+                  const hasPending = slotBookings.some(b => b.status === 'PENDING');
+                  const sportsTag = bookedArr.length ? bookedArr.join(', ') : slotBookings.map(b => b.sport).join(', ');
+                  const label = fullyBooked
+                    ? `${s.startTime} (Booked: ${sportsTag || 'Full'})`
+                    : hasAnyBooking
+                      ? `${s.startTime} (${bookedArr.length || slotBookings.length}/${totalSportsCount || 1} ${hasPending ? 'Pending' : 'Booked'}: ${sportsTag})`
+                      : s.isBlocked
+                        ? `${s.startTime} (Blocked)`
+                        : `${s.startTime} (Open)`;
+                  return `
+                  <button class="slot-btn ${hasAnyBooking ? 'booked' : s.isBlocked ? 'blocked' : ''}" ${hasAnyBooking ? 'disabled' : ''} onclick="toggleBlockSlot('${esc(s.id)}',${!s.isBlocked})">
+                    ${esc(label)}
                   </button>
-                `).join('')}
+                `;
+                }).join('') || '<div class="muted">No slots generated for this date.</div>'}
               </div>
             </div>
           `;
@@ -1768,18 +1965,28 @@
 
         <div class="card">
           <h3>Venue Reservations (${facBookings.length})</h3>
-          ${facBookings.map(b => `
-            <div class="between" style="padding:8px 0;border-bottom:1px solid var(--border);">
+          ${facBookings.map(b => {
+            const chipCls = (b.status === 'CONFIRMED' || b.status === 'COMPLETED') ? 'ok' : b.status === 'PENDING' ? 'warn' : b.status === 'CANCELLED' ? 'err' : '';
+            return `
+            <div class="between" style="padding:10px 0;border-bottom:1px solid var(--border);gap:10px;">
               <div>
                 <strong>${esc(b.facilityName)}</strong> (${esc(b.sport)}) • ${esc(b.userName)} • ${esc(b.date)} (${esc(b.startTime)})
-                <span class="chip">${esc(b.status)}</span>
+                <span class="chip ${chipCls}">${esc(b.status)}</span>
               </div>
               <div class="row">
-                <button class="btn btn-emerald btn-sm" onclick="updateBookingStatus('${esc(b.id)}','COMPLETED')">Complete</button>
-                <button class="btn btn-danger btn-sm" onclick="updateBookingStatus('${esc(b.id)}','CANCELLED')">Cancel</button>
+                ${b.status === 'PENDING' ? `
+                  <button class="btn btn-primary btn-sm" onclick="updateBookingStatus('${esc(b.id)}','CONFIRMED')">Confirm Booking</button>
+                  <button class="btn btn-danger btn-sm" onclick="updateBookingStatus('${esc(b.id)}','CANCELLED')">Decline</button>
+                ` : b.status === 'CONFIRMED' ? `
+                  <button class="btn btn-emerald btn-sm" onclick="updateBookingStatus('${esc(b.id)}','COMPLETED')">Mark Completed</button>
+                  <button class="btn btn-danger btn-sm" onclick="updateBookingStatus('${esc(b.id)}','CANCELLED')">Cancel</button>
+                ` : b.status === 'COMPLETED' ? `
+                  <span class="chip ok">✓ Completed</span>
+                ` : ''}
               </div>
             </div>
-          `).join('') || '<div class="muted">No reservations yet.</div>'}
+          `;
+          }).join('') || '<div class="muted">No reservations yet.</div>'}
         </div>
       `;
     }

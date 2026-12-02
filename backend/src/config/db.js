@@ -13,6 +13,12 @@ async function connectDB() {
   });
 
   console.log(`Connected to MongoDB Atlas (db: ${mongoose.connection.name})`);
+  try {
+    const { Booking } = require('../models/schemas');
+    await Booking.syncIndexes();
+  } catch (idxErr) {
+    console.warn('Booking index sync warning:', idxErr.message);
+  }
   return mongoose.connection;
 }
 

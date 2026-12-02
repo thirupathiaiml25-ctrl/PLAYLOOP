@@ -172,7 +172,9 @@ fun BookingCard(
     onCancelClick: () -> Unit,
     onCreateGameForSlot: () -> Unit
 ) {
+    val isPending = booking.status == "PENDING"
     val isConfirmed = booking.status == "CONFIRMED"
+    val isCompleted = booking.status == "COMPLETED"
     val isCancelled = booking.status == "CANCELLED"
 
     Card(
@@ -187,13 +189,13 @@ fun BookingCard(
                 horizontalArrangement = Arrangement.SpaceBetween,
                 verticalAlignment = Alignment.Top
             ) {
-                Column {
+                Column(modifier = Modifier.weight(1f)) {
                     Surface(
                         color = PlayNavyDark,
                         shape = RoundedCornerShape(6.dp)
                     ) {
                         Text(
-                            text = booking.bookingReference,
+                            text = "${booking.bookingReference} • ${booking.sport}",
                             color = PlayGreen,
                             fontSize = 11.sp,
                             fontWeight = FontWeight.Bold,
@@ -212,16 +214,18 @@ fun BookingCard(
                 Surface(
                     color = when {
                         isCancelled -> Color(0xFFFEE2E2)
-                        isConfirmed -> Color(0xFFDCFCE7)
+                        isPending -> Color(0xFFFEF3C7)
+                        isConfirmed || isCompleted -> Color(0xFFDCFCE7)
                         else -> Color(0xFFE2E8F0)
                     },
                     shape = RoundedCornerShape(8.dp)
                 ) {
                     Text(
-                        text = booking.status,
+                        text = if (isPending) "PENDING" else booking.status,
                         color = when {
                             isCancelled -> Color(0xFF991B1B)
-                            isConfirmed -> Color(0xFF166534)
+                            isPending -> Color(0xFF92400E)
+                            isConfirmed || isCompleted -> Color(0xFF166534)
                             else -> Color(0xFF475569)
                         },
                         fontSize = 11.sp,
@@ -229,6 +233,16 @@ fun BookingCard(
                         modifier = Modifier.padding(horizontal = 8.dp, vertical = 4.dp)
                     )
                 }
+            }
+
+            if (isPending) {
+                Spacer(modifier = Modifier.height(6.dp))
+                Text(
+                    text = "Waiting for ground owner confirmation",
+                    fontSize = 11.sp,
+                    color = Color(0xFFB45309),
+                    fontWeight = FontWeight.Medium
+                )
             }
 
             Spacer(modifier = Modifier.height(10.dp))
@@ -250,7 +264,21 @@ fun BookingCard(
                 )
             }
 
-            if (isConfirmed) {
+            if (isPending) {
+                Spacer(modifier = Modifier.height(12.dp))
+                Row(
+                    modifier = Modifier.fillMaxWidth(),
+                    horizontalArrangement = Arrangement.End
+                ) {
+                    OutlinedButton(
+                        onClick = onCancelClick,
+                        shape = RoundedCornerShape(8.dp),
+                        modifier = Modifier.testTag("cancel_booking_button")
+                    ) {
+                        Text("Cancel Request", color = Color(0xFFEF4444), fontSize = 12.sp)
+                    }
+                }
+            } else if (isConfirmed) {
                 Spacer(modifier = Modifier.height(14.dp))
                 Row(
                     modifier = Modifier.fillMaxWidth(),

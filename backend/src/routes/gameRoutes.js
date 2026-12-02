@@ -554,6 +554,17 @@ router.post('/:gameId/ratings', async (req, res) => {
     const { gameId } = req.params;
     const { fromUserId, toUserId, toUserName, skillStars, punctualityStars, sportsmanshipStars, feedback = '' } = req.body;
 
+    if (!fromUserId || !toUserId) {
+      return res.status(400).json({ error: 'Both rater and target player are required.' });
+    }
+    if (fromUserId === toUserId) {
+      return res.status(400).json({ error: 'You cannot rate your own profile.' });
+    }
+
+    const sStars = Math.max(1, Math.min(5, Number(skillStars) || 5));
+    const pStars = Math.max(1, Math.min(5, Number(punctualityStars) || sStars));
+    const spStars = Math.max(1, Math.min(5, Number(sportsmanshipStars) || sStars));
+
     const rating = await PlayerRating.findOneAndUpdate(
       { id: `${gameId}_${fromUserId}_${toUserId}` },
       {
@@ -562,9 +573,9 @@ router.post('/:gameId/ratings', async (req, res) => {
         fromUserId,
         toUserId,
         toUserName,
-        skillStars,
-        punctualityStars,
-        sportsmanshipStars,
+        skillStars: sStars,
+        punctualityStars: pStars,
+        sportsmanshipStars: spStars,
         feedback,
         createdAt: Date.now()
       },
@@ -573,10 +584,17 @@ router.post('/:gameId/ratings', async (req, res) => {
 
     const targetUser = await User.findOne({ id: toUserId });
     if (targetUser) {
-      const newCount = targetUser.ratingsCount + 1;
-      const newAvg = ((targetUser.ratingAverage * targetUser.ratingsCount) + skillStars) / newCount;
-      targetUser.ratingAverage = Math.floor(newAvg * 10) / 10;
-      targetUser.ratingsCount = newCount;
+      const allRatings = await PlayerRating.find({ toUserId });
+      const count = allRatings.length;
+      const avg =
+        count > 0
+          ? allRatings.reduce(
+              (acc, r) => acc + (r.skillStars + r.punctualityStars + r.sportsmanshipStars) / 3,
+              0
+            ) / count
+          : targetUser.ratingAverage;
+      targetUser.ratingAverage = Math.round(avg * 10) / 10;
+      targetUser.ratingsCount = count;
       targetUser.reliabilityScore = calculateReliability(
         targetUser.attendancePercentage,
         targetUser.ratingAverage,
@@ -588,9 +606,11 @@ router.post('/:gameId/ratings', async (req, res) => {
     await InAppNotification.create({
       id: fullId('notif'),
       userId: toUserId,
-      title: 'New Teammate Review',
-      message: `You received a ${skillStars}-star rating from your recent game! Reliability updated.`,
-      type: 'RATING_REMINDER'
+      title: 'New Teammate Review ★',
+      message: `You received a ${sStars}-star review from your recent session! Your profile rating & reliability score updated.`,
+      type: 'RATING_REMINDER',
+      referenceId: gameId,
+      senderId: fromUserId
     });
 
     res.status(201).json({ success: true, rating: rating.toJSON() });
