@@ -675,21 +675,30 @@
         b.classList.toggle('active', b.dataset.tab === tab);
       });
       if (tab === 'radar') scanRadar();
-      if (tab === 'games') startChatPolling();
-      else stopChatPolling();
+      if (state.user && ['turfs', 'bookings', 'games', 'alerts', 'owner', 'profile'].includes(tab)) {
+        syncAll(true);
+      }
+      if (state.user && ['games', 'owner', 'alerts', 'bookings', 'turfs'].includes(tab)) {
+        startLivePolling();
+      } else {
+        stopLivePolling();
+      }
       renderAll();
     }
 
-    function startChatPolling() {
-      stopChatPolling();
+    function startLivePolling() {
+      stopLivePolling();
+      const intervalMs = state.activeTab === 'games' ? 4000 : 8000;
       state.chatPollTimer = setInterval(() => {
-        if (state.activeTab === 'games' && state.selectedGameId) {
+        const modalOpen = !document.getElementById('modal-backdrop')?.classList.contains('hidden');
+        if (modalOpen) return;
+        if (state.user && ['games', 'owner', 'alerts', 'bookings', 'turfs'].includes(state.activeTab)) {
           syncAll(true);
         }
-      }, 4000);
+      }, intervalMs);
     }
 
-    function stopChatPolling() {
+    function stopLivePolling() {
       if (state.chatPollTimer) {
         clearInterval(state.chatPollTimer);
         state.chatPollTimer = null;
@@ -893,10 +902,12 @@
     }
 
     function logout() {
+      stopLivePolling();
       state.user = null;
       localStorage.removeItem('playloop_user');
       state.bookings = [];
       state.notifications = [];
+      state.ownerSelectedDate = null;
       renderAll();
       switchTab('auth');
       toast('Signed out');
@@ -1848,10 +1859,18 @@
         box.innerHTML = '<div class="card">This portal is available for <strong>Turf Owner</strong> accounts. Sign up or log in with a Turf Owner account to register grounds and manage slots.</div>';
         return;
       }
+      // Keep user's in-progress form typing intact during background live polling
+      if (box.contains(document.activeElement) && /^own-/.test(document.activeElement?.id || '')) {
+        return;
+      }
 
       const myFacs = state.facilities.filter(f => f.ownerId === state.user.id);
       const myFacIds = new Set(myFacs.map(f => f.id));
-      const facBookings = state.bookings.filter(b => myFacIds.has(b.facilityId));
+      const statusRank = { PENDING: 0, CONFIRMED: 1, COMPLETED: 2, CANCELLED: 3 };
+      const facBookings = state.bookings
+        .filter(b => myFacIds.has(b.facilityId))
+        .slice()
+        .sort((a, b) => (statusRank[a.status] ?? 9) - (statusRank[b.status] ?? 9) || (b.createdAt || 0) - (a.createdAt || 0));
       const today = state.ownerSelectedDate || localTodayStr();
       const dateOptions = Array.from(new Set([
         ...next7Dates(),
@@ -1874,6 +1893,16 @@
       );
 
       box.innerHTML = `
+        ${pendingCount > 0 ? `
+          <div class="card" style="background:#fffbeb;border-color:#fcd34d;display:flex;justify-content:space-between;align-items:center;gap:12px;flex-wrap:wrap;">
+            <div>
+              <strong style="color:#92400e;">⏳ ${pendingCount} Player Booking Request${pendingCount === 1 ? '' : 's'} Waiting for Confirmation</strong>
+              <div class="muted" style="color:#b45309;">Review and confirm requests below so players can see their confirmed booking.</div>
+            </div>
+            <button class="btn btn-soft btn-sm" onclick="syncAll(false)">Refresh</button>
+          </div>
+        ` : ''}
+
         <div class="grid-3" style="margin-bottom:14px;">
           <div class="card" style="margin-bottom:0;">
             <div class="muted">Today's Slots (${esc(today)})</div>
@@ -1964,7 +1993,10 @@
         }).join('')}
 
         <div class="card">
-          <h3>Venue Reservations (${facBookings.length})</h3>
+          <div class="between" style="margin-bottom:6px;">
+            <h3 style="margin:0;">Venue Reservations (${facBookings.length})</h3>
+            <button class="btn btn-soft btn-sm" onclick="syncAll(false)">Refresh List</button>
+          </div>
           ${facBookings.map(b => {
             const chipCls = (b.status === 'CONFIRMED' || b.status === 'COMPLETED') ? 'ok' : b.status === 'PENDING' ? 'warn' : b.status === 'CANCELLED' ? 'err' : '';
             return `
@@ -1972,6 +2004,7 @@
               <div>
                 <strong>${esc(b.facilityName)}</strong> (${esc(b.sport)}) • ${esc(b.userName)} • ${esc(b.date)} (${esc(b.startTime)})
                 <span class="chip ${chipCls}">${esc(b.status)}</span>
+                <div class="muted" style="margin-top:2px;">Ref: <strong>${esc(b.bookingReference)}</strong> • ₹${Math.floor((b.totalAmountPaise || 0) / 100)}</div>
               </div>
               <div class="row">
                 ${b.status === 'PENDING' ? `

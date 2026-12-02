@@ -204,7 +204,7 @@ class PlayLoopViewModel(application: Application) : AndroidViewModel(application
         if (id == null) flowOf(null) else repository.getFacility(id)
     }.stateIn(viewModelScope, SharingStarted.WhileSubscribed(5000), null)
 
-    private val dateFormat = SimpleDateFormat("yyyy-MM-dd", Locale.getDefault())
+    private val dateFormat = SimpleDateFormat("yyyy-MM-dd", Locale.US)
     private val _selectedDate = MutableStateFlow(dateFormat.format(Date()))
     val selectedDate: StateFlow<String> = _selectedDate.asStateFlow()
 
@@ -420,11 +420,39 @@ class PlayLoopViewModel(application: Application) : AndroidViewModel(application
         }
     }
 
+    // Refresh latest bookings, slots, grounds, and alerts from backend
+    fun refreshData(showMessage: Boolean = false) {
+        viewModelScope.launch {
+            val uid = _currentUserId.value.takeIf { it.isNotBlank() }
+            val res = repository.syncFromMongo(uid)
+            if (showMessage) {
+                if (res.isSuccess) {
+                    _snackbarMessage.emit("Synced latest grounds, bookings & notifications.")
+                } else {
+                    _snackbarMessage.emit("Could not reach server; showing cached data.")
+                }
+            }
+        }
+    }
+
     // Navigation Helper
     fun navigateTo(screen: Screen) {
         if (_currentScreen.value != screen) {
             _screenHistory.add(_currentScreen.value)
             _currentScreen.value = screen
+        }
+        if (screen in setOf(
+                Screen.OwnerDashboard,
+                Screen.Notifications,
+                Screen.MyBookings,
+                Screen.ExploreGrounds,
+                Screen.FacilityDetail,
+                Screen.Home,
+                Screen.FindGames,
+                Screen.NearbyRadar
+            )
+        ) {
+            refreshData(showMessage = false)
         }
     }
 
@@ -1374,6 +1402,7 @@ class PlayLoopViewModel(application: Application) : AndroidViewModel(application
             )
             // Real registration with slot generation across all available dates
             repository.registerFacilityWithSlots(newFac, availableDates)
+            _selectedFacilityId.value = newFac.id
             _snackbarMessage.emit("🎉 '${newFac.name}' successfully registered and open for bookings!")
             _currentScreen.value = Screen.OwnerDashboard
         }

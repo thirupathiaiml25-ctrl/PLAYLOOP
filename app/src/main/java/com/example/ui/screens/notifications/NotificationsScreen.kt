@@ -45,6 +45,7 @@ import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableIntStateOf
@@ -71,6 +72,7 @@ import com.example.ui.theme.CampusSurfaceLavender
 import com.example.ui.theme.CampusTextMuted
 import com.example.ui.theme.PlayGreenDark
 import com.example.ui.viewmodel.PlayLoopViewModel
+import kotlinx.coroutines.delay
 import java.text.SimpleDateFormat
 import java.util.Date
 import java.util.Locale
@@ -90,6 +92,15 @@ fun NotificationsScreen(
     val rateablePlayers = remember(allPlayers, currentUser) {
         val playersOnly = allPlayers.filter { it.id != currentUser?.id && it.role != "OWNER" }
         playersOnly.ifEmpty { allPlayers.filter { it.id != currentUser?.id } }
+    }
+
+    LaunchedEffect(currentUser?.id) {
+        if (currentUser != null) {
+            while (true) {
+                viewModel.refreshData(showMessage = false)
+                delay(10_000L)
+            }
+        }
     }
 
     val filteredList = remember(notifications, selectedFilter) {

@@ -25,6 +25,7 @@ import androidx.compose.material.icons.filled.Delete
 import androidx.compose.material.icons.filled.Edit
 import androidx.compose.material.icons.filled.Lock
 import androidx.compose.material.icons.filled.LockOpen
+import androidx.compose.material.icons.filled.Refresh
 import androidx.compose.material.icons.filled.Storefront
 import androidx.compose.material.icons.filled.Visibility
 import androidx.compose.material3.AlertDialog
@@ -63,6 +64,7 @@ import com.example.ui.theme.PlayGreenDark
 import com.example.ui.theme.PlayNavy
 import com.example.ui.theme.PlayNavyDark
 import com.example.ui.viewmodel.PlayLoopViewModel
+import kotlinx.coroutines.delay
 
 @Composable
 fun OwnerDashboardScreen(
@@ -91,11 +93,35 @@ fun OwnerDashboardScreen(
         }
     }
 
-    val totalRevenuePaise = ownerBookings
+    // Automatically refresh owner grounds, slots, and player bookings on entry & every 10s
+    LaunchedEffect(currentUser?.id) {
+        if (currentUser != null) {
+            while (true) {
+                viewModel.refreshData(showMessage = false)
+                delay(10_000L)
+            }
+        }
+    }
+
+    val sortedOwnerBookings = remember(ownerBookings) {
+        ownerBookings.sortedWith(
+            compareBy<com.example.data.model.BookingEntity> {
+                when (it.status) {
+                    "PENDING" -> 0
+                    "CONFIRMED" -> 1
+                    "COMPLETED" -> 2
+                    else -> 3
+                }
+            }.thenByDescending { it.createdAt }
+        )
+    }
+    val totalPendingBookingsCount = sortedOwnerBookings.count { it.status == "PENDING" }
+
+    val totalRevenuePaise = sortedOwnerBookings
         .filter { it.status == "CONFIRMED" || it.status == "COMPLETED" }
         .sumOf { it.totalAmountPaise }
     val totalRevenueRupees = totalRevenuePaise / 100
-    val selectedDateActiveBookings = ownerBookings.filter { it.date == selectedDate && it.status != "CANCELLED" }
+    val selectedDateActiveBookings = sortedOwnerBookings.filter { it.date == selectedDate && it.status != "CANCELLED" }
     val currentFacBookedSlotCount = slots.count { slot ->
         slot.isBooked ||
             slot.bookedSports.isNotBlank() ||
@@ -135,6 +161,18 @@ fun OwnerDashboardScreen(
                             text = "Manager: ${currentUser?.displayName ?: "Owner"}",
                             fontSize = 12.sp,
                             color = PlayGreen
+                        )
+                    }
+
+                    IconButton(
+                        onClick = { viewModel.refreshData(showMessage = true) },
+                        modifier = Modifier.size(36.dp)
+                    ) {
+                        Icon(
+                            Icons.Filled.Refresh,
+                            contentDescription = "Refresh bookings",
+                            tint = Color.White,
+                            modifier = Modifier.size(20.dp)
                         )
                     }
 
@@ -189,9 +227,13 @@ fun OwnerDashboardScreen(
                             Text("Today's Slots", fontSize = 11.sp, color = Color(0xFF94A3B8))
                             Text("$todayBookingsCount Booked", fontWeight = FontWeight.Black, fontSize = 16.sp, color = PlayCyan)
                             Text(
-                                text = if (todayPendingCount > 0) "$todayPendingCount pending • $selectedDate" else selectedDate,
+                                text = when {
+                                    todayPendingCount > 0 -> "$todayPendingCount pending • $selectedDate"
+                                    totalPendingBookingsCount > 0 -> "$totalPendingBookingsCount pending overall"
+                                    else -> selectedDate
+                                },
                                 fontSize = 10.sp,
-                                color = if (todayPendingCount > 0) Color(0xFFFBBF24) else Color(0xFF64748B)
+                                color = if (todayPendingCount > 0 || totalPendingBookingsCount > 0) Color(0xFFFBBF24) else Color(0xFF64748B)
                             )
                         }
                     }
@@ -248,6 +290,18 @@ fun OwnerDashboardScreen(
                     )
 
                     Spacer(modifier = Modifier.height(18.dp))
+
+                    IconButton(
+                        onClick = { viewModel.refreshData(showMessage = true) },
+                        modifier = Modifier.size(36.dp)
+                    ) {
+                        Icon(
+                            Icons.Filled.Refresh,
+                            contentDescription = "Refresh bookings",
+                            tint = Color.White,
+                            modifier = Modifier.size(20.dp)
+                        )
+                    }
 
                     Button(
                         onClick = { viewModel.startAddFacility() },
@@ -490,16 +544,33 @@ fun OwnerDashboardScreen(
             Spacer(modifier = Modifier.height(18.dp))
 
             // Customer Bookings & Reservations with Owner Actions
-            Text(
-                text = "Customer Bookings & Reservations (${ownerBookings.size})",
-                fontWeight = FontWeight.Bold,
-                fontSize = 16.sp,
-                color = MaterialTheme.colorScheme.onBackground
-            )
+            Row(
+                modifier = Modifier.fillMaxWidth(),
+                horizontalArrangement = Arrangement.SpaceBetween,
+                verticalAlignment = Alignment.CenterVertically
+            ) {
+                Text(
+                    text = "Customer Bookings & Reservations (${sortedOwnerBookings.size})",
+                    fontWeight = FontWeight.Bold,
+                    fontSize = 16.sp,
+                    color = MaterialTheme.colorScheme.onBackground
+                )
+                if (totalPendingBookingsCount > 0) {
+                    Surface(color = Color(0xFFFEF3C7), shape = RoundedCornerShape(8.dp)) {
+                        Text(
+                            text = "$totalPendingBookingsCount Pending",
+                            color = Color(0xFF92400E),
+                            fontSize = 11.sp,
+                            fontWeight = FontWeight.Bold,
+                            modifier = Modifier.padding(horizontal = 8.dp, vertical = 3.dp)
+                        )
+                    }
+                }
+            }
 
             Spacer(modifier = Modifier.height(8.dp))
 
-            if (ownerBookings.isEmpty()) {
+            if (sortedOwnerBookings.isEmpty()) {
                 Card(
                     colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surface),
                     shape = RoundedCornerShape(12.dp),
@@ -514,7 +585,7 @@ fun OwnerDashboardScreen(
                 }
             } else {
                 Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
-                    ownerBookings.forEach { bk ->
+                    sortedOwnerBookings.forEach { bk ->
                         Card(
                             colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surface),
                             shape = RoundedCornerShape(12.dp),

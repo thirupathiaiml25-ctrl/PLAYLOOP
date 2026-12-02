@@ -361,7 +361,7 @@ class PlayLoopRepository(
         newStatus: String,
         ownerId: String
     ): Result<Unit> = withContext(Dispatchers.IO) {
-        runCatching {
+        try {
             val res = mongoApi.updateBookingStatus(
                 bookingId,
                 UpdateBookingStatusRequest(status = newStatus, ownerId = ownerId)
@@ -369,7 +369,12 @@ class PlayLoopRepository(
             if (res.isSuccessful) {
                 syncFromMongo(ownerId)
                 return@withContext Result.success(Unit)
+            } else {
+                val msg = parseErrorMessage(res.errorBody()?.string(), "Failed to update booking")
+                return@withContext Result.failure(Exception(msg))
             }
+        } catch (e: IOException) {
+            Log.w("PlayLoopRepo", "updateBookingStatus offline fallback: ${e.message}")
         }
 
         val booking = bookingDao.getBookingById(bookingId)
@@ -559,12 +564,17 @@ class PlayLoopRepository(
 
     // Cancel Booking
     suspend fun cancelBooking(bookingId: String, requestedByUserId: String): Result<Unit> = withContext(Dispatchers.IO) {
-        runCatching {
+        try {
             val res = mongoApi.cancelBooking(bookingId)
             if (res.isSuccessful) {
                 syncFromMongo(requestedByUserId)
                 return@withContext Result.success(Unit)
+            } else {
+                val msg = parseErrorMessage(res.errorBody()?.string(), "Failed to cancel booking")
+                return@withContext Result.failure(Exception(msg))
             }
+        } catch (e: IOException) {
+            Log.w("PlayLoopRepo", "cancelBooking offline fallback: ${e.message}")
         }
 
         val booking = bookingDao.getBookingById(bookingId)
