@@ -30,11 +30,15 @@ app.use('/api/facilities', facilityRoutes);
 app.use('/api/games', gameRoutes);
 app.use('/api/notifications', notificationRoutes);
 app.use('/api/radar', radarRoutes);
-app.use('/api/sync', syncRoutes);
+app.use('/api/sync', (_req, res, next) => {
+  res.set('Cache-Control', 'no-store');
+  next();
+}, syncRoutes);
 
 const docsDir = path.resolve(__dirname, '../docs');
 app.use('/docs', express.static(docsDir));
 app.get('/', (_req, res) => {
+  res.set('Cache-Control', 'no-store');
   res.sendFile(path.join(docsDir, 'playloop_app_interface.html'));
 });
 
