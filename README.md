@@ -86,18 +86,6 @@ Local sports players at and around the CMRIT ground, Kundalahalli, Bengaluru rel
 - MongoDB Atlas connection string
 - Android Studio (for Android build; Android 7.0 / API 24+)
 
-### 1. Configure Environment
-Copy `.env.example` to `.env` in the repository root and set your credentials (never commit `.env`):
-
-```env
-BREVO_API_KEY=your_brevo_api_key_here
-BREVO_SENDER_EMAIL=your_verified_sender_email@example.com
-BREVO_SENDER_NAME=PlayLoop Sports
-API_BASE_URL=https://playloop-i1kp.onrender.com/
-MONGODB_URI=mongodb+srv://<username>:<password>@<cluster>.mongodb.net/
-PORT=5000
-```
-
 ### 2. Run Backend & Web Interface
 ```bash
 cd backend
