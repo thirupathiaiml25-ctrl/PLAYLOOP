@@ -25,6 +25,7 @@ import com.example.data.remote.mongo.MongoRatingRequest
 import com.example.data.remote.mongo.MongoRegisterRequest
 import com.example.data.remote.mongo.MongoResetPasswordRequest
 import com.example.data.remote.mongo.MongoToggleBlockRequest
+import com.example.data.remote.mongo.MongoUpdateSlotRequest
 import com.example.data.remote.mongo.MongoUpdateUserRequest
 import com.example.data.remote.mongo.RespondInvitationBody
 import com.example.data.remote.mongo.RespondJoinRequestBody
