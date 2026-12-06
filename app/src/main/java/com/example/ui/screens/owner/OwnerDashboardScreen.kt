@@ -1,5 +1,6 @@
 package com.example.ui.screens.owner
 
+import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.horizontalScroll
@@ -17,15 +18,24 @@ import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.Add
+import androidx.compose.material.icons.filled.CalendarMonth
 import androidx.compose.material.icons.filled.CheckCircle
+import androidx.compose.material.icons.filled.Close
+import androidx.compose.material.icons.filled.ConfirmationNumber
+import androidx.compose.material.icons.filled.Dashboard
 import androidx.compose.material.icons.filled.Delete
 import androidx.compose.material.icons.filled.Edit
 import androidx.compose.material.icons.filled.Lock
 import androidx.compose.material.icons.filled.LockOpen
+import androidx.compose.material.icons.filled.Notifications
+import androidx.compose.material.icons.filled.Payments
+import androidx.compose.material.icons.filled.PendingActions
 import androidx.compose.material.icons.filled.Refresh
+import androidx.compose.material.icons.filled.Schedule
 import androidx.compose.material.icons.filled.Storefront
 import androidx.compose.material.icons.filled.Visibility
 import androidx.compose.material3.AlertDialog
@@ -39,13 +49,17 @@ import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedButton
+import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.Surface
+import androidx.compose.material3.Switch
+import androidx.compose.material3.SwitchDefaults
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
@@ -53,18 +67,30 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.input.KeyboardType
+import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
+import coil.compose.AsyncImage
+import com.example.data.model.BookingEntity
 import com.example.data.model.FacilityEntity
+import com.example.data.model.SlotEntity
+import com.example.ui.navigation.Screen
+import com.example.ui.theme.PlayAmber
 import com.example.ui.theme.PlayCyan
 import com.example.ui.theme.PlayGreen
 import com.example.ui.theme.PlayGreenDark
 import com.example.ui.theme.PlayNavy
 import com.example.ui.theme.PlayNavyDark
+import com.example.ui.theme.PlayRed
 import com.example.ui.viewmodel.PlayLoopViewModel
 import kotlinx.coroutines.delay
+import java.text.SimpleDateFormat
+import java.util.Date
+import java.util.Locale
 
 @Composable
 fun OwnerDashboardScreen(
@@ -78,22 +104,23 @@ fun OwnerDashboardScreen(
     val selectedDate by viewModel.selectedDate.collectAsState()
     val dates = viewModel.availableDates
 
+    var activeSection by remember { mutableIntStateOf(0) } // 0: Overview, 1: Grounds, 2: Slots, 3: Bookings
+    var bookingFilter by remember { mutableStateOf("ALL") }
     var selectedFacilityId by remember(ownerFacilities) {
         mutableStateOf(ownerFacilities.firstOrNull()?.id)
     }
     var facilityToDelete by remember { mutableStateOf<FacilityEntity?>(null) }
+    var slotToEditPrice by remember { mutableStateOf<SlotEntity?>(null) }
 
     val currentSelectedFacility = ownerFacilities.find { it.id == selectedFacilityId }
         ?: ownerFacilities.firstOrNull()
 
-    // Ensure ViewModel loads slots for the selected owner facility right here
     LaunchedEffect(currentSelectedFacility?.id) {
         currentSelectedFacility?.id?.let { facId ->
             viewModel.setOwnerManagedFacility(facId)
         }
     }
 
-    // Automatically refresh owner grounds, slots, and player bookings on entry & every 10s
     LaunchedEffect(currentUser?.id) {
         if (currentUser != null) {
             while (true) {
@@ -103,32 +130,35 @@ fun OwnerDashboardScreen(
         }
     }
 
+    val actualTodayStr = remember {
+        SimpleDateFormat("yyyy-MM-dd", Locale.US).format(Date())
+    }
+
     val sortedOwnerBookings = remember(ownerBookings) {
         ownerBookings.sortedWith(
-            compareBy<com.example.data.model.BookingEntity> {
+            compareBy<BookingEntity> {
                 when (it.status) {
                     "PENDING" -> 0
                     "CONFIRMED" -> 1
                     "COMPLETED" -> 2
-                    else -> 3
+                    "REJECTED" -> 3
+                    else -> 4
                 }
             }.thenByDescending { it.createdAt }
         )
     }
-    val totalPendingBookingsCount = sortedOwnerBookings.count { it.status == "PENDING" }
 
-    val totalRevenuePaise = sortedOwnerBookings
+    val pendingBookings = sortedOwnerBookings.filter { it.status == "PENDING" }
+    val confirmedBookings = sortedOwnerBookings.filter { it.status == "CONFIRMED" }
+    val completedBookings = sortedOwnerBookings.filter { it.status == "COMPLETED" }
+    val rejectedBookings = sortedOwnerBookings.filter { it.status == "REJECTED" }
+    val cancelledBookings = sortedOwnerBookings.filter { it.status == "CANCELLED" }
+
+    val todayBookingsCount = sortedOwnerBookings.count { it.date == actualTodayStr && it.status != "CANCELLED" && it.status != "REJECTED" }
+    val upcomingBookingsCount = sortedOwnerBookings.count { it.date > actualTodayStr && it.status in listOf("PENDING", "CONFIRMED") }
+    val totalRevenueRupees = sortedOwnerBookings
         .filter { it.status == "CONFIRMED" || it.status == "COMPLETED" }
-        .sumOf { it.totalAmountPaise }
-    val totalRevenueRupees = totalRevenuePaise / 100
-    val selectedDateActiveBookings = sortedOwnerBookings.filter { it.date == selectedDate && it.status != "CANCELLED" }
-    val currentFacBookedSlotCount = slots.count { slot ->
-        slot.isBooked ||
-            slot.bookedSports.isNotBlank() ||
-            selectedDateActiveBookings.any { b -> b.facilityId == slot.facilityId && b.startTime == slot.startTime }
-    }
-    val todayBookingsCount = maxOf(selectedDateActiveBookings.size, currentFacBookedSlotCount)
-    val todayPendingCount = selectedDateActiveBookings.count { it.status == "PENDING" }
+        .sumOf { it.totalAmountPaise } / 100
 
     Column(
         modifier = modifier
@@ -141,397 +171,344 @@ fun OwnerDashboardScreen(
         // Owner Header Banner
         Card(
             colors = CardDefaults.cardColors(containerColor = PlayNavy),
-            shape = RoundedCornerShape(20.dp),
+            shape = RoundedCornerShape(18.dp),
             modifier = Modifier.fillMaxWidth()
         ) {
-            Column(modifier = Modifier.padding(18.dp)) {
-                Row(
-                    modifier = Modifier.fillMaxWidth(),
-                    horizontalArrangement = Arrangement.SpaceBetween,
-                    verticalAlignment = Alignment.CenterVertically
-                ) {
-                    Column(modifier = Modifier.weight(1f)) {
-                        Text(
-                            text = "Turf Owner Portal",
-                            fontWeight = FontWeight.Black,
-                            fontSize = 20.sp,
-                            color = Color.White
-                        )
-                        Text(
-                            text = "Manager: ${currentUser?.displayName ?: "Owner"}",
-                            fontSize = 12.sp,
-                            color = PlayGreen
-                        )
-                    }
-
-                    IconButton(
-                        onClick = { viewModel.refreshData(showMessage = true) },
-                        modifier = Modifier.size(36.dp)
-                    ) {
-                        Icon(
-                            Icons.Filled.Refresh,
-                            contentDescription = "Refresh bookings",
-                            tint = Color.White,
-                            modifier = Modifier.size(20.dp)
-                        )
-                    }
-
-                    Button(
-                        onClick = { viewModel.startAddFacility() },
-                        colors = ButtonDefaults.buttonColors(containerColor = PlayGreen),
-                        shape = RoundedCornerShape(10.dp),
-                        modifier = Modifier.testTag("add_facility_button")
-                    ) {
-                        Icon(Icons.Filled.Add, contentDescription = null, tint = PlayNavyDark, modifier = Modifier.size(16.dp))
-                        Spacer(modifier = Modifier.width(4.dp))
-                        Text("Register Turf", color = PlayNavyDark, fontWeight = FontWeight.Bold, fontSize = 12.sp)
-                    }
+            Row(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .padding(16.dp),
+                horizontalArrangement = Arrangement.SpaceBetween,
+                verticalAlignment = Alignment.CenterVertically
+            ) {
+                Column(modifier = Modifier.weight(1f)) {
+                    Text(
+                        text = "Turf Owner Portal",
+                        fontWeight = FontWeight.Black,
+                        fontSize = 19.sp,
+                        color = Color.White
+                    )
+                    Text(
+                        text = "${currentUser?.displayName ?: "Owner"} • ${ownerFacilities.count { it.isActive }}/${ownerFacilities.size} Live Grounds",
+                        fontSize = 12.sp,
+                        color = PlayGreen
+                    )
                 }
 
-                Spacer(modifier = Modifier.height(16.dp))
-
-                Row(
-                    modifier = Modifier.fillMaxWidth(),
-                    horizontalArrangement = Arrangement.spacedBy(10.dp)
+                IconButton(
+                    onClick = { viewModel.refreshData(showMessage = true) },
+                    modifier = Modifier.size(36.dp)
                 ) {
-                    Card(
-                        colors = CardDefaults.cardColors(containerColor = PlayNavyDark),
-                        shape = RoundedCornerShape(12.dp),
-                        modifier = Modifier.weight(1f)
-                    ) {
-                        Column(modifier = Modifier.padding(12.dp)) {
-                            Text("Total Revenue", fontSize = 11.sp, color = Color(0xFF94A3B8))
-                            Text("₹$totalRevenueRupees", fontWeight = FontWeight.Black, fontSize = 17.sp, color = PlayGreen)
-                            Text("${ownerBookings.count { it.status != "CANCELLED" }} active", fontSize = 10.sp, color = Color(0xFF64748B))
-                        }
-                    }
+                    Icon(
+                        Icons.Filled.Refresh,
+                        contentDescription = "Refresh bookings",
+                        tint = Color.White,
+                        modifier = Modifier.size(20.dp)
+                    )
+                }
 
-                    Card(
-                        colors = CardDefaults.cardColors(containerColor = PlayNavyDark),
-                        shape = RoundedCornerShape(12.dp),
-                        modifier = Modifier.weight(1f)
-                    ) {
-                        Column(modifier = Modifier.padding(12.dp)) {
-                            Text("Your Grounds", fontSize = 11.sp, color = Color(0xFF94A3B8))
-                            Text("${ownerFacilities.size}", fontWeight = FontWeight.Black, fontSize = 17.sp, color = Color.White)
-                            Text("Active venues", fontSize = 10.sp, color = Color(0xFF64748B))
-                        }
-                    }
+                Spacer(modifier = Modifier.width(4.dp))
 
-                    Card(
-                        colors = CardDefaults.cardColors(containerColor = PlayNavyDark),
-                        shape = RoundedCornerShape(12.dp),
-                        modifier = Modifier.weight(1f)
-                    ) {
-                        Column(modifier = Modifier.padding(12.dp)) {
-                            Text("Today's Slots", fontSize = 11.sp, color = Color(0xFF94A3B8))
-                            Text("$todayBookingsCount Booked", fontWeight = FontWeight.Black, fontSize = 16.sp, color = PlayCyan)
-                            Text(
-                                text = when {
-                                    todayPendingCount > 0 -> "$todayPendingCount pending • $selectedDate"
-                                    totalPendingBookingsCount > 0 -> "$totalPendingBookingsCount pending overall"
-                                    else -> selectedDate
-                                },
-                                fontSize = 10.sp,
-                                color = if (todayPendingCount > 0 || totalPendingBookingsCount > 0) Color(0xFFFBBF24) else Color(0xFF64748B)
-                            )
-                        }
-                    }
+                Button(
+                    onClick = { viewModel.startAddFacility() },
+                    colors = ButtonDefaults.buttonColors(containerColor = PlayGreen),
+                    shape = RoundedCornerShape(10.dp),
+                    modifier = Modifier.testTag("add_facility_button")
+                ) {
+                    Icon(Icons.Filled.Add, contentDescription = null, tint = PlayNavyDark, modifier = Modifier.size(16.dp))
+                    Spacer(modifier = Modifier.width(4.dp))
+                    Text("Add Ground", color = PlayNavyDark, fontWeight = FontWeight.Bold, fontSize = 12.sp)
                 }
             }
         }
 
-        Spacer(modifier = Modifier.height(18.dp))
+        Spacer(modifier = Modifier.height(12.dp))
 
-        if (ownerFacilities.isEmpty()) {
-            Card(
-                colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surface),
-                shape = RoundedCornerShape(16.dp),
-                elevation = CardDefaults.cardElevation(2.dp),
-                modifier = Modifier.fillMaxWidth()
-            ) {
-                Column(
-                    modifier = Modifier
-                        .fillMaxWidth()
-                        .padding(24.dp),
-                    horizontalAlignment = Alignment.CenterHorizontally
-                ) {
-                    Box(
-                        modifier = Modifier
-                            .size(64.dp)
-                            .clip(CircleShape)
-                            .background(PlayGreen.copy(alpha = 0.15f)),
-                        contentAlignment = Alignment.Center
-                    ) {
+        // Intuitive 4-Tab Owner Navigation Bar
+        val sectionTabs = listOf(
+            Triple(0, "Overview", Icons.Filled.Dashboard),
+            Triple(1, "Grounds (${ownerFacilities.size})", Icons.Filled.Storefront),
+            Triple(2, "Slots", Icons.Filled.Schedule),
+            Triple(3, if (pendingBookings.isNotEmpty()) "Bookings (${pendingBookings.size})" else "Bookings", Icons.Filled.ConfirmationNumber)
+        )
+        Row(
+            modifier = Modifier
+                .fillMaxWidth()
+                .horizontalScroll(rememberScrollState()),
+            horizontalArrangement = Arrangement.spacedBy(8.dp)
+        ) {
+            sectionTabs.forEach { (idx, title, icon) ->
+                val isSelected = activeSection == idx
+                FilterChip(
+                    selected = isSelected,
+                    onClick = { activeSection = idx },
+                    label = { Text(title, fontSize = 12.sp, fontWeight = FontWeight.Bold, maxLines = 1, softWrap = false) },
+                    leadingIcon = {
                         Icon(
-                            Icons.Filled.Storefront,
+                            icon,
                             contentDescription = null,
-                            tint = PlayGreenDark,
-                            modifier = Modifier.size(32.dp)
+                            modifier = Modifier.size(15.dp),
+                            tint = if (isSelected) Color.White else PlayGreenDark
                         )
-                    }
-
-                    Spacer(modifier = Modifier.height(14.dp))
-
-                    Text(
-                        text = "No Facilities Registered Yet",
-                        fontWeight = FontWeight.Bold,
-                        fontSize = 17.sp,
-                        color = MaterialTheme.colorScheme.onSurface
+                    },
+                    colors = FilterChipDefaults.filterChipColors(
+                        selectedContainerColor = PlayNavy,
+                        selectedLabelColor = Color.White
                     )
-
-                    Spacer(modifier = Modifier.height(6.dp))
-
-                    Text(
-                        text = "Register your sports facility, cricket box, or turf arena to start accepting reservations, managing slots, and receiving revenue.",
-                        fontSize = 13.sp,
-                        color = MaterialTheme.colorScheme.onSurfaceVariant,
-                        textAlign = androidx.compose.ui.text.style.TextAlign.Center
-                    )
-
-                    Spacer(modifier = Modifier.height(18.dp))
-
-                    IconButton(
-                        onClick = { viewModel.refreshData(showMessage = true) },
-                        modifier = Modifier.size(36.dp)
-                    ) {
-                        Icon(
-                            Icons.Filled.Refresh,
-                            contentDescription = "Refresh bookings",
-                            tint = Color.White,
-                            modifier = Modifier.size(20.dp)
-                        )
-                    }
-
-                    Button(
-                        onClick = { viewModel.startAddFacility() },
-                        colors = ButtonDefaults.buttonColors(containerColor = PlayGreen),
-                        shape = RoundedCornerShape(10.dp),
-                        modifier = Modifier.testTag("empty_state_register_button")
-                    ) {
-                        Icon(Icons.Filled.Add, contentDescription = null, tint = PlayNavyDark)
-                        Spacer(modifier = Modifier.width(6.dp))
-                        Text("Register Your First Ground", color = PlayNavyDark, fontWeight = FontWeight.Bold, fontSize = 14.sp)
-                    }
-                }
+                )
             }
+        }
+
+        Spacer(modifier = Modifier.height(14.dp))
+
+        if (ownerFacilities.isEmpty() && activeSection != 3) {
+            OwnerEmptyGroundsCard(onRegister = { viewModel.startAddFacility() })
         } else {
-            // Manage Registered Facilities List
-            Text(
-                text = "Your Sports Grounds (${ownerFacilities.size})",
-                fontWeight = FontWeight.Bold,
-                fontSize = 16.sp,
-                color = MaterialTheme.colorScheme.onBackground
-            )
-            Text(
-                text = "Tap a ground to manage its slots below, or edit/preview it.",
-                fontSize = 12.sp,
-                color = MaterialTheme.colorScheme.onSurfaceVariant
-            )
+            when (activeSection) {
+                // SECTION 0: OVERVIEW DASHBOARD
+                0 -> {
+                    Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(10.dp)) {
+                        OwnerKpiCard(
+                            title = "Total Grounds",
+                            value = "${ownerFacilities.size}",
+                            subtitle = "${ownerFacilities.count { it.isActive }} Active",
+                            accent = Color.White,
+                            modifier = Modifier.weight(1f).clickable { activeSection = 1 }
+                        )
+                        OwnerKpiCard(
+                            title = "Today's Bookings",
+                            value = "$todayBookingsCount",
+                            subtitle = actualTodayStr,
+                            accent = PlayCyan,
+                            modifier = Modifier.weight(1f).clickable { activeSection = 3; bookingFilter = "ALL" }
+                        )
+                    }
+                    Spacer(modifier = Modifier.height(10.dp))
+                    Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(10.dp)) {
+                        OwnerKpiCard(
+                            title = "Pending Requests",
+                            value = "${pendingBookings.size}",
+                            subtitle = if (pendingBookings.isNotEmpty()) "Needs action" else "All clear",
+                            accent = PlayAmber,
+                            modifier = Modifier.weight(1f).clickable { activeSection = 3; bookingFilter = "PENDING" }
+                        )
+                        OwnerKpiCard(
+                            title = "Upcoming",
+                            value = "$upcomingBookingsCount",
+                            subtitle = "Scheduled",
+                            accent = PlayGreen,
+                            modifier = Modifier.weight(1f).clickable { activeSection = 3; bookingFilter = "CONFIRMED" }
+                        )
+                    }
+                    Spacer(modifier = Modifier.height(10.dp))
+                    Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(10.dp)) {
+                        OwnerKpiCard(
+                            title = "Completed",
+                            value = "${completedBookings.size}",
+                            subtitle = "Sessions finished",
+                            accent = PlayCyan,
+                            modifier = Modifier.weight(1f).clickable { activeSection = 3; bookingFilter = "COMPLETED" }
+                        )
+                        OwnerKpiCard(
+                            title = "Earnings",
+                            value = "₹$totalRevenueRupees",
+                            subtitle = "Confirmed & Completed",
+                            accent = PlayGreen,
+                            modifier = Modifier.weight(1f)
+                        )
+                    }
 
-            Spacer(modifier = Modifier.height(8.dp))
-
-            Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
-                ownerFacilities.forEach { fac ->
-                    val isSelected = fac.id == currentSelectedFacility?.id
-                    Card(
-                        colors = CardDefaults.cardColors(
-                            containerColor = if (isSelected) PlayNavy.copy(alpha = 0.06f) else MaterialTheme.colorScheme.surface
-                        ),
-                        shape = RoundedCornerShape(12.dp),
-                        border = if (isSelected) androidx.compose.foundation.BorderStroke(1.5.dp, PlayGreen) else null,
-                        elevation = CardDefaults.cardElevation(1.dp),
-                        modifier = Modifier
-                            .fillMaxWidth()
-                            .clickable {
-                                selectedFacilityId = fac.id
-                                viewModel.setOwnerManagedFacility(fac.id)
-                            }
-                    ) {
+                    if (pendingBookings.isNotEmpty()) {
+                        Spacer(modifier = Modifier.height(16.dp))
                         Row(
-                            modifier = Modifier
-                                .fillMaxWidth()
-                                .padding(12.dp),
+                            modifier = Modifier.fillMaxWidth(),
                             horizontalArrangement = Arrangement.SpaceBetween,
                             verticalAlignment = Alignment.CenterVertically
                         ) {
-                            Column(modifier = Modifier.weight(1f)) {
-                                Text(fac.name, fontWeight = FontWeight.Bold, fontSize = 15.sp)
+                            Row(verticalAlignment = Alignment.CenterVertically) {
+                                Icon(Icons.Filled.PendingActions, contentDescription = null, tint = PlayAmber, modifier = Modifier.size(18.dp))
+                                Spacer(modifier = Modifier.width(6.dp))
                                 Text(
-                                    "${fac.area} • ₹${fac.pricePerHourPaise / 100}/hr • ${fac.sports}",
-                                    fontSize = 12.sp,
-                                    color = MaterialTheme.colorScheme.onSurfaceVariant
+                                    text = "Pending Confirmations (${pendingBookings.size})",
+                                    fontWeight = FontWeight.Bold,
+                                    fontSize = 15.sp,
+                                    color = MaterialTheme.colorScheme.onBackground
                                 )
                             }
-
-                            Row(verticalAlignment = Alignment.CenterVertically) {
-                                IconButton(
-                                    onClick = { viewModel.selectFacility(fac.id) },
-                                    modifier = Modifier.size(34.dp)
-                                ) {
-                                    Icon(Icons.Filled.Visibility, contentDescription = "Preview", tint = PlayNavy, modifier = Modifier.size(18.dp))
-                                }
-                                IconButton(
-                                    onClick = { viewModel.startEditFacility(fac.id) },
-                                    modifier = Modifier.size(34.dp)
-                                ) {
-                                    Icon(Icons.Filled.Edit, contentDescription = "Edit", tint = PlayGreenDark, modifier = Modifier.size(18.dp))
-                                }
-                                IconButton(
-                                    onClick = { facilityToDelete = fac },
-                                    modifier = Modifier.size(34.dp)
-                                ) {
-                                    Icon(Icons.Filled.Delete, contentDescription = "Delete", tint = Color(0xFFEF4444), modifier = Modifier.size(18.dp))
-                                }
+                            TextButton(onClick = { activeSection = 3; bookingFilter = "PENDING" }) {
+                                Text("Manage all", color = PlayGreenDark, fontWeight = FontWeight.Bold, fontSize = 12.sp)
+                            }
+                        }
+                        Spacer(modifier = Modifier.height(6.dp))
+                        Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                            pendingBookings.take(3).forEach { bk ->
+                                OwnerBookingCard(
+                                    booking = bk,
+                                    onUpdateStatus = { newStatus -> viewModel.updateOwnerBookingStatus(bk.id, newStatus) }
+                                )
                             }
                         }
                     }
-                }
-            }
 
-            Spacer(modifier = Modifier.height(18.dp))
-
-            // Slot Maintenance for Selected Facility
-            if (currentSelectedFacility != null) {
-                Text(
-                    text = "Slot Availability & Maintenance (${currentSelectedFacility.name})",
-                    fontWeight = FontWeight.Bold,
-                    fontSize = 16.sp,
-                    color = MaterialTheme.colorScheme.onBackground
-                )
-                Text(
-                    text = "Tap to block or unblock slots for private games, maintenance, or rain delays.",
-                    fontSize = 12.sp,
-                    color = MaterialTheme.colorScheme.onSurfaceVariant
-                )
-
-                Spacer(modifier = Modifier.height(10.dp))
-
-                Row(
-                    modifier = Modifier
-                        .fillMaxWidth()
-                        .horizontalScroll(rememberScrollState()),
-                    horizontalArrangement = Arrangement.spacedBy(8.dp)
-                ) {
-                    dates.forEach { d ->
-                        val isDateSelected = selectedDate == d
-                        FilterChip(
-                            selected = isDateSelected,
-                            onClick = { viewModel.selectDate(d) },
-                            label = { Text(d, fontSize = 12.sp) },
-                            colors = FilterChipDefaults.filterChipColors(
-                                selectedContainerColor = PlayNavy,
-                                selectedLabelColor = Color.White
-                            )
-                        )
+                    Spacer(modifier = Modifier.height(16.dp))
+                    Text(
+                        text = "Quick Owner Actions",
+                        fontWeight = FontWeight.Bold,
+                        fontSize = 15.sp,
+                        color = MaterialTheme.colorScheme.onBackground
+                    )
+                    Spacer(modifier = Modifier.height(8.dp))
+                    Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                        OutlinedButton(
+                            onClick = { activeSection = 2 },
+                            shape = RoundedCornerShape(10.dp),
+                            modifier = Modifier.weight(1f)
+                        ) {
+                            Icon(Icons.Filled.CalendarMonth, contentDescription = null, tint = PlayGreenDark, modifier = Modifier.size(15.dp))
+                            Spacer(modifier = Modifier.width(4.dp))
+                            Text("Manage Slots", fontSize = 12.sp, fontWeight = FontWeight.Bold)
+                        }
+                        OutlinedButton(
+                            onClick = { viewModel.navigateTo(Screen.Notifications) },
+                            shape = RoundedCornerShape(10.dp),
+                            modifier = Modifier.weight(1f)
+                        ) {
+                            Icon(Icons.Filled.Notifications, contentDescription = null, tint = PlayGreenDark, modifier = Modifier.size(15.dp))
+                            Spacer(modifier = Modifier.width(4.dp))
+                            Text("Alerts Center", fontSize = 12.sp, fontWeight = FontWeight.Bold)
+                        }
                     }
                 }
 
-                Spacer(modifier = Modifier.height(10.dp))
-
-                Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
-                    val currentFacilitySlots = slots.filter { it.facilityId == currentSelectedFacility.id }
-                    val facSportsCount = currentSelectedFacility.sports.split(",").map { it.trim() }.filter { it.isNotEmpty() }.size
-                    if (currentFacilitySlots.isEmpty()) {
+                // SECTION 1: FACILITY MANAGEMENT
+                1 -> {
+                    Row(
+                        modifier = Modifier.fillMaxWidth(),
+                        horizontalArrangement = Arrangement.SpaceBetween,
+                        verticalAlignment = Alignment.CenterVertically
+                    ) {
                         Text(
-                            text = "No slots generated for this date.",
-                            fontSize = 13.sp,
-                            color = MaterialTheme.colorScheme.onSurfaceVariant
+                            text = "Your Sports Facilities (${ownerFacilities.size})",
+                            fontWeight = FontWeight.Bold,
+                            fontSize = 16.sp,
+                            color = MaterialTheme.colorScheme.onBackground
                         )
-                    } else {
-                        currentFacilitySlots.forEach { slot ->
-                            val isBlocked = slot.isBlocked
-                            val slotBookings = selectedDateActiveBookings.filter {
-                                it.facilityId == slot.facilityId && it.startTime == slot.startTime
-                            }
-                            val bookedSportsList = slot.bookedSports.split(",").map { it.trim() }.filter { it.isNotEmpty() }
-                            val hasAnyBooking = slot.isBooked || bookedSportsList.isNotEmpty() || slotBookings.isNotEmpty()
-                            val hasPending = slotBookings.any { it.status == "PENDING" }
-                            val isFullyBooked = slot.isBooked || (facSportsCount > 0 && bookedSportsList.size >= facSportsCount)
-                            val sportsLabel = bookedSportsList.ifEmpty { slotBookings.map { it.sport }.distinct() }.joinToString(", ")
-                            val bookedCountForSlot = maxOf(bookedSportsList.size, slotBookings.size)
+                        TextButton(onClick = { viewModel.startAddFacility() }) {
+                            Text("+ New Ground", color = PlayGreenDark, fontWeight = FontWeight.Bold)
+                        }
+                    }
+                    Spacer(modifier = Modifier.height(8.dp))
 
+                    Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
+                        ownerFacilities.forEach { fac ->
+                            val isSelected = fac.id == currentSelectedFacility?.id
                             Card(
                                 colors = CardDefaults.cardColors(
-                                    containerColor = when {
-                                        isBlocked -> Color(0xFFF1F5F9)
-                                        hasPending -> Color(0xFFFFFBEB)
-                                        hasAnyBooking -> Color(0xFFFEF2F2)
-                                        else -> MaterialTheme.colorScheme.surface
-                                    }
+                                    containerColor = MaterialTheme.colorScheme.surface
                                 ),
-                                shape = RoundedCornerShape(10.dp),
-                                modifier = Modifier.fillMaxWidth()
+                                shape = RoundedCornerShape(14.dp),
+                                border = if (isSelected) BorderStroke(1.5.dp, PlayGreen) else null,
+                                elevation = CardDefaults.cardElevation(2.dp),
+                                modifier = Modifier
+                                    .fillMaxWidth()
+                                    .clickable {
+                                        selectedFacilityId = fac.id
+                                        viewModel.setOwnerManagedFacility(fac.id)
+                                    }
                             ) {
-                                Row(
-                                    modifier = Modifier
-                                        .fillMaxWidth()
-                                        .padding(12.dp),
-                                    horizontalArrangement = Arrangement.SpaceBetween,
-                                    verticalAlignment = Alignment.CenterVertically
-                                ) {
-                                    Column(modifier = Modifier.weight(1f)) {
-                                        Text(
-                                            text = "${slot.startTime} - ${slot.endTime}",
-                                            fontWeight = FontWeight.Bold,
-                                            fontSize = 13.sp
+                                Column(modifier = Modifier.padding(14.dp)) {
+                                    if (fac.imageUrl.isNotBlank()) {
+                                        AsyncImage(
+                                            model = fac.imageUrl,
+                                            contentDescription = fac.name,
+                                            contentScale = ContentScale.Crop,
+                                            modifier = Modifier
+                                                .fillMaxWidth()
+                                                .height(110.dp)
+                                                .clip(RoundedCornerShape(10.dp))
                                         )
-                                        Text(
-                                            text = when {
-                                                hasAnyBooking -> {
-                                                    val prefix = if (hasPending) "Pending" else "Booked"
-                                                    val sportsDetail = if (sportsLabel.isNotBlank()) " ($sportsLabel)" else ""
-                                                    val countDetail = if (facSportsCount > 1) "$bookedCountForSlot/$facSportsCount " else ""
-                                                    "$countDetail$prefix$sportsDetail"
+                                        Spacer(modifier = Modifier.height(10.dp))
+                                    }
+                                    Row(
+                                        modifier = Modifier.fillMaxWidth(),
+                                        horizontalArrangement = Arrangement.SpaceBetween,
+                                        verticalAlignment = Alignment.CenterVertically
+                                    ) {
+                                        Column(modifier = Modifier.weight(1f)) {
+                                            Row(verticalAlignment = Alignment.CenterVertically) {
+                                                Text(fac.name, fontWeight = FontWeight.Bold, fontSize = 16.sp)
+                                                Spacer(modifier = Modifier.width(6.dp))
+                                                Surface(
+                                                    color = if (fac.isActive) Color(0xFFDCFCE7) else Color(0xFFFEF3C7),
+                                                    shape = RoundedCornerShape(6.dp)
+                                                ) {
+                                                    Text(
+                                                        text = if (fac.isActive) "LIVE" else "PAUSED",
+                                                        fontSize = 10.sp,
+                                                        fontWeight = FontWeight.Bold,
+                                                        color = if (fac.isActive) Color(0xFF166534) else Color(0xFF92400E),
+                                                        modifier = Modifier.padding(horizontal = 6.dp, vertical = 2.dp)
+                                                    )
                                                 }
-                                                isBlocked -> "Closed / Under Maintenance"
-                                                else -> "Available (₹${slot.pricePaise / 100})"
-                                            },
-                                            fontSize = 11.sp,
-                                            color = when {
-                                                hasPending -> Color(0xFFB45309)
-                                                hasAnyBooking -> Color(0xFF991B1B)
-                                                isBlocked -> Color(0xFF64748B)
-                                                else -> PlayGreenDark
                                             }
+                                            Text(
+                                                text = "${fac.area} • ₹${fac.pricePerHourPaise / 100}/hr • ${fac.openTime}–${fac.closeTime}",
+                                                fontSize = 12.sp,
+                                                color = MaterialTheme.colorScheme.onSurfaceVariant
+                                            )
+                                            Text(
+                                                text = fac.sports,
+                                                fontSize = 11.sp,
+                                                color = PlayGreenDark,
+                                                fontWeight = FontWeight.SemiBold
+                                            )
+                                        }
+
+                                        Switch(
+                                            checked = fac.isActive,
+                                            onCheckedChange = { viewModel.toggleFacilityActive(fac, it) },
+                                            colors = SwitchDefaults.colors(
+                                                checkedThumbColor = PlayNavyDark,
+                                                checkedTrackColor = PlayGreen
+                                            )
                                         )
                                     }
 
-                                    if (!hasAnyBooking) {
+                                    Spacer(modifier = Modifier.height(10.dp))
+                                    Row(
+                                        modifier = Modifier.fillMaxWidth(),
+                                        horizontalArrangement = Arrangement.spacedBy(8.dp)
+                                    ) {
                                         OutlinedButton(
-                                            onClick = { viewModel.toggleSlotMaintenance(slot.id, isBlocked) },
+                                            onClick = {
+                                                selectedFacilityId = fac.id
+                                                viewModel.setOwnerManagedFacility(fac.id)
+                                                activeSection = 2
+                                            },
                                             shape = RoundedCornerShape(8.dp),
-                                            modifier = Modifier.testTag("toggle_slot_${slot.startTime}")
+                                            modifier = Modifier.weight(1f)
                                         ) {
-                                            Icon(
-                                                imageVector = if (isBlocked) Icons.Filled.LockOpen else Icons.Filled.Lock,
-                                                contentDescription = null,
-                                                modifier = Modifier.size(14.dp),
-                                                tint = if (isBlocked) PlayGreenDark else Color(0xFFEF4444)
-                                            )
+                                            Icon(Icons.Filled.Schedule, contentDescription = null, modifier = Modifier.size(14.dp))
                                             Spacer(modifier = Modifier.width(4.dp))
-                                            Text(
-                                                text = if (isBlocked) "Unlock" else "Block",
-                                                fontSize = 11.sp,
-                                                color = if (isBlocked) PlayGreenDark else Color(0xFFEF4444)
-                                            )
+                                            Text("Slots", fontSize = 11.sp, fontWeight = FontWeight.Bold)
                                         }
-                                    } else {
-                                        Surface(
-                                            color = if (hasPending) Color(0xFFFEF3C7) else Color(0xFFDCFCE7),
-                                            shape = RoundedCornerShape(6.dp)
+                                        OutlinedButton(
+                                            onClick = { viewModel.selectFacility(fac.id) },
+                                            shape = RoundedCornerShape(8.dp)
                                         ) {
-                                            Text(
-                                                text = when {
-                                                    hasPending -> "PENDING"
-                                                    isFullyBooked -> "BOOKED"
-                                                    else -> "PARTIAL"
-                                                },
-                                                color = if (hasPending) Color(0xFF92400E) else Color(0xFF166534),
-                                                fontSize = 11.sp,
-                                                fontWeight = FontWeight.Bold,
-                                                modifier = Modifier.padding(horizontal = 8.dp, vertical = 4.dp)
-                                            )
+                                            Icon(Icons.Filled.Visibility, contentDescription = "Preview", tint = PlayNavy, modifier = Modifier.size(16.dp))
+                                        }
+                                        OutlinedButton(
+                                            onClick = { viewModel.startEditFacility(fac.id) },
+                                            shape = RoundedCornerShape(8.dp)
+                                        ) {
+                                            Icon(Icons.Filled.Edit, contentDescription = "Edit", tint = PlayGreenDark, modifier = Modifier.size(16.dp))
+                                        }
+                                        OutlinedButton(
+                                            onClick = { facilityToDelete = fac },
+                                            shape = RoundedCornerShape(8.dp)
+                                        ) {
+                                            Icon(Icons.Filled.Delete, contentDescription = "Delete", tint = PlayRed, modifier = Modifier.size(16.dp))
                                         }
                                     }
                                 }
@@ -539,152 +516,267 @@ fun OwnerDashboardScreen(
                         }
                     }
                 }
-            }
 
-            Spacer(modifier = Modifier.height(18.dp))
+                // SECTION 2: SLOT & AVAILABILITY MANAGEMENT
+                2 -> {
+                    if (currentSelectedFacility != null) {
+                        if (ownerFacilities.size > 1) {
+                            Text("SELECT GROUND", fontSize = 11.sp, fontWeight = FontWeight.Bold, color = PlayGreenDark)
+                            Spacer(modifier = Modifier.height(6.dp))
+                            Row(
+                                modifier = Modifier
+                                    .fillMaxWidth()
+                                    .horizontalScroll(rememberScrollState()),
+                                horizontalArrangement = Arrangement.spacedBy(8.dp)
+                            ) {
+                                ownerFacilities.forEach { fac ->
+                                    FilterChip(
+                                        selected = fac.id == currentSelectedFacility.id,
+                                        onClick = {
+                                            selectedFacilityId = fac.id
+                                            viewModel.setOwnerManagedFacility(fac.id)
+                                        },
+                                        label = { Text(fac.name, fontSize = 12.sp) },
+                                        colors = FilterChipDefaults.filterChipColors(
+                                            selectedContainerColor = PlayNavy,
+                                            selectedLabelColor = Color.White
+                                        )
+                                    )
+                                }
+                            }
+                            Spacer(modifier = Modifier.height(10.dp))
+                        }
 
-            // Customer Bookings & Reservations with Owner Actions
-            Row(
-                modifier = Modifier.fillMaxWidth(),
-                horizontalArrangement = Arrangement.SpaceBetween,
-                verticalAlignment = Alignment.CenterVertically
-            ) {
-                Text(
-                    text = "Customer Bookings & Reservations (${sortedOwnerBookings.size})",
-                    fontWeight = FontWeight.Bold,
-                    fontSize = 16.sp,
-                    color = MaterialTheme.colorScheme.onBackground
-                )
-                if (totalPendingBookingsCount > 0) {
-                    Surface(color = Color(0xFFFEF3C7), shape = RoundedCornerShape(8.dp)) {
                         Text(
-                            text = "$totalPendingBookingsCount Pending",
-                            color = Color(0xFF92400E),
-                            fontSize = 11.sp,
+                            text = "Slots & Pricing (${currentSelectedFacility.name})",
                             fontWeight = FontWeight.Bold,
-                            modifier = Modifier.padding(horizontal = 8.dp, vertical = 3.dp)
+                            fontSize = 16.sp,
+                            color = MaterialTheme.colorScheme.onBackground
                         )
+                        Text(
+                            text = "Block open slots for maintenance or tap ₹ to set custom peak/off-peak pricing.",
+                            fontSize = 12.sp,
+                            color = MaterialTheme.colorScheme.onSurfaceVariant
+                        )
+
+                        Spacer(modifier = Modifier.height(10.dp))
+
+                        Row(
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .horizontalScroll(rememberScrollState()),
+                            horizontalArrangement = Arrangement.spacedBy(8.dp)
+                        ) {
+                            dates.forEach { d ->
+                                FilterChip(
+                                    selected = selectedDate == d,
+                                    onClick = { viewModel.selectDate(d) },
+                                    label = { Text(d, fontSize = 12.sp) },
+                                    colors = FilterChipDefaults.filterChipColors(
+                                        selectedContainerColor = PlayNavy,
+                                        selectedLabelColor = Color.White
+                                    )
+                                )
+                            }
+                        }
+
+                        Spacer(modifier = Modifier.height(10.dp))
+
+                        val selectedDateActiveBookings = sortedOwnerBookings.filter {
+                            it.date == selectedDate && it.status != "CANCELLED" && it.status != "REJECTED"
+                        }
+                        val currentFacilitySlots = slots.filter { it.facilityId == currentSelectedFacility.id }
+                        val facSportsCount = currentSelectedFacility.sports.split(",").map { it.trim() }.filter { it.isNotEmpty() }.size
+
+                        if (currentFacilitySlots.isEmpty()) {
+                            Card(
+                                colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surface),
+                                shape = RoundedCornerShape(12.dp),
+                                modifier = Modifier.fillMaxWidth()
+                            ) {
+                                Text(
+                                    text = "No slots generated for $selectedDate.",
+                                    fontSize = 13.sp,
+                                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                                    modifier = Modifier.padding(14.dp)
+                                )
+                            }
+                        } else {
+                            Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                                currentFacilitySlots.forEach { slot ->
+                                    val isBlocked = slot.isBlocked
+                                    val slotBookings = selectedDateActiveBookings.filter {
+                                        it.facilityId == slot.facilityId && it.startTime == slot.startTime
+                                    }
+                                    val bookedSportsList = slot.bookedSports.split(",").map { it.trim() }.filter { it.isNotEmpty() }
+                                    val hasAnyBooking = slot.isBooked || bookedSportsList.isNotEmpty() || slotBookings.isNotEmpty()
+                                    val hasPending = slotBookings.any { it.status == "PENDING" }
+                                    val isFullyBooked = slot.isBooked || (facSportsCount > 0 && bookedSportsList.size >= facSportsCount)
+                                    val sportsLabel = bookedSportsList.ifEmpty { slotBookings.map { it.sport }.distinct() }.joinToString(", ")
+                                    val bookedCountForSlot = maxOf(bookedSportsList.size, slotBookings.size)
+
+                                    Card(
+                                        colors = CardDefaults.cardColors(
+                                            containerColor = when {
+                                                isBlocked -> Color(0xFFF1F5F9)
+                                                hasPending -> Color(0xFFFFFBEB)
+                                                hasAnyBooking -> Color(0xFFFEF2F2)
+                                                else -> MaterialTheme.colorScheme.surface
+                                            }
+                                        ),
+                                        shape = RoundedCornerShape(12.dp),
+                                        modifier = Modifier.fillMaxWidth()
+                                    ) {
+                                        Row(
+                                            modifier = Modifier
+                                                .fillMaxWidth()
+                                                .padding(12.dp),
+                                            horizontalArrangement = Arrangement.SpaceBetween,
+                                            verticalAlignment = Alignment.CenterVertically
+                                        ) {
+                                            Column(modifier = Modifier.weight(1f)) {
+                                                Text(
+                                                    text = "${slot.startTime} - ${slot.endTime} • ₹${slot.pricePaise / 100}",
+                                                    fontWeight = FontWeight.Bold,
+                                                    fontSize = 13.sp
+                                                )
+                                                Text(
+                                                    text = when {
+                                                        hasAnyBooking -> {
+                                                            val prefix = if (hasPending) "Pending" else "Booked"
+                                                            val sportsDetail = if (sportsLabel.isNotBlank()) " ($sportsLabel)" else ""
+                                                            val countDetail = if (facSportsCount > 1) "$bookedCountForSlot/$facSportsCount " else ""
+                                                            "$countDetail$prefix$sportsDetail"
+                                                        }
+                                                        isBlocked -> "Closed / Under Maintenance"
+                                                        else -> "Available for booking"
+                                                    },
+                                                    fontSize = 11.sp,
+                                                    color = when {
+                                                        hasPending -> Color(0xFFB45309)
+                                                        hasAnyBooking -> Color(0xFF991B1B)
+                                                        isBlocked -> Color(0xFF64748B)
+                                                        else -> PlayGreenDark
+                                                    }
+                                                )
+                                            }
+
+                                            Row(
+                                                horizontalArrangement = Arrangement.spacedBy(6.dp),
+                                                verticalAlignment = Alignment.CenterVertically
+                                            ) {
+                                                if (!hasAnyBooking) {
+                                                    IconButton(
+                                                        onClick = { slotToEditPrice = slot },
+                                                        modifier = Modifier.size(34.dp)
+                                                    ) {
+                                                        Icon(Icons.Filled.Payments, contentDescription = "Edit slot price", tint = PlayNavy, modifier = Modifier.size(18.dp))
+                                                    }
+                                                    OutlinedButton(
+                                                        onClick = { viewModel.toggleSlotMaintenance(slot.id, isBlocked) },
+                                                        shape = RoundedCornerShape(8.dp),
+                                                        modifier = Modifier.testTag("toggle_slot_${slot.startTime}")
+                                                    ) {
+                                                        Icon(
+                                                            imageVector = if (isBlocked) Icons.Filled.LockOpen else Icons.Filled.Lock,
+                                                            contentDescription = null,
+                                                            modifier = Modifier.size(14.dp),
+                                                            tint = if (isBlocked) PlayGreenDark else PlayRed
+                                                        )
+                                                        Spacer(modifier = Modifier.width(4.dp))
+                                                        Text(
+                                                            text = if (isBlocked) "Unlock" else "Block",
+                                                            fontSize = 11.sp,
+                                                            color = if (isBlocked) PlayGreenDark else PlayRed
+                                                        )
+                                                    }
+                                                } else {
+                                                    Surface(
+                                                        color = if (hasPending) Color(0xFFFEF3C7) else Color(0xFFDCFCE7),
+                                                        shape = RoundedCornerShape(6.dp)
+                                                    ) {
+                                                        Text(
+                                                            text = when {
+                                                                hasPending -> "PENDING"
+                                                                isFullyBooked -> "BOOKED"
+                                                                else -> "PARTIAL"
+                                                            },
+                                                            color = if (hasPending) Color(0xFF92400E) else Color(0xFF166534),
+                                                            fontSize = 11.sp,
+                                                            fontWeight = FontWeight.Bold,
+                                                            modifier = Modifier.padding(horizontal = 8.dp, vertical = 4.dp)
+                                                        )
+                                                    }
+                                                }
+                                            }
+                                        }
+                                    }
+                                }
+                            }
+                        }
                     }
                 }
-            }
 
-            Spacer(modifier = Modifier.height(8.dp))
-
-            if (sortedOwnerBookings.isEmpty()) {
-                Card(
-                    colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surface),
-                    shape = RoundedCornerShape(12.dp),
-                    modifier = Modifier.fillMaxWidth()
-                ) {
-                    Text(
-                        text = "No bookings received yet. As players reserve slots on your grounds, details will appear here.",
-                        fontSize = 13.sp,
-                        color = MaterialTheme.colorScheme.onSurfaceVariant,
-                        modifier = Modifier.padding(14.dp)
+                // SECTION 3: BOOKING MANAGEMENT
+                else -> {
+                    val bookingTabs = listOf(
+                        "ALL" to "All (${sortedOwnerBookings.size})",
+                        "PENDING" to "Requests (${pendingBookings.size})",
+                        "CONFIRMED" to "Confirmed (${confirmedBookings.size})",
+                        "COMPLETED" to "Completed (${completedBookings.size})",
+                        "REJECTED" to "Rejected (${rejectedBookings.size})",
+                        "CANCELLED" to "Cancelled (${cancelledBookings.size})"
                     )
-                }
-            } else {
-                Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
-                    sortedOwnerBookings.forEach { bk ->
+                    Row(
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .horizontalScroll(rememberScrollState()),
+                        horizontalArrangement = Arrangement.spacedBy(8.dp)
+                    ) {
+                        bookingTabs.forEach { (key, label) ->
+                            FilterChip(
+                                selected = bookingFilter == key,
+                                onClick = { bookingFilter = key },
+                                label = { Text(label, fontSize = 11.5.sp) },
+                                colors = FilterChipDefaults.filterChipColors(
+                                    selectedContainerColor = PlayNavy,
+                                    selectedLabelColor = Color.White
+                                )
+                            )
+                        }
+                    }
+
+                    Spacer(modifier = Modifier.height(10.dp))
+
+                    val filteredBookings = when (bookingFilter) {
+                        "PENDING" -> pendingBookings
+                        "CONFIRMED" -> confirmedBookings
+                        "COMPLETED" -> completedBookings
+                        "REJECTED" -> rejectedBookings
+                        "CANCELLED" -> cancelledBookings
+                        else -> sortedOwnerBookings
+                    }
+
+                    if (filteredBookings.isEmpty()) {
                         Card(
                             colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surface),
                             shape = RoundedCornerShape(12.dp),
-                            elevation = CardDefaults.cardElevation(1.dp),
                             modifier = Modifier.fillMaxWidth()
                         ) {
-                            Column(modifier = Modifier.padding(12.dp)) {
-                                Row(
-                                    modifier = Modifier.fillMaxWidth(),
-                                    horizontalArrangement = Arrangement.SpaceBetween,
-                                    verticalAlignment = Alignment.CenterVertically
-                                ) {
-                                    Text(
-                                        text = bk.facilityName,
-                                        fontWeight = FontWeight.Bold,
-                                        fontSize = 14.sp
-                                    )
-                                    Surface(color = PlayNavyDark, shape = RoundedCornerShape(4.dp)) {
-                                        Text(
-                                            text = "${bk.bookingReference} • ${bk.status}",
-                                            color = when (bk.status) {
-                                                "CANCELLED" -> Color(0xFFF87171)
-                                                "PENDING" -> Color(0xFFFBBF24)
-                                                else -> PlayGreen
-                                            },
-                                            fontSize = 10.sp,
-                                            fontWeight = FontWeight.Bold,
-                                            modifier = Modifier.padding(horizontal = 6.dp, vertical = 2.dp)
-                                        )
-                                    }
-                                }
-
-                                Spacer(modifier = Modifier.height(4.dp))
-
-                                Row(
-                                    modifier = Modifier.fillMaxWidth(),
-                                    horizontalArrangement = Arrangement.SpaceBetween
-                                ) {
-                                    Text(
-                                        text = "${bk.sport} • ${bk.userName} • ${bk.date} (${bk.startTime} - ${bk.endTime})",
-                                        fontSize = 12.sp,
-                                        color = MaterialTheme.colorScheme.onSurfaceVariant,
-                                        modifier = Modifier.weight(1f)
-                                    )
-                                    Text(
-                                        text = "₹${bk.totalAmountPaise / 100}",
-                                        fontWeight = FontWeight.Black,
-                                        fontSize = 14.sp,
-                                        color = PlayGreenDark
-                                    )
-                                }
-
-                                if (bk.status == "PENDING") {
-                                    Spacer(modifier = Modifier.height(10.dp))
-                                    Row(
-                                        modifier = Modifier.fillMaxWidth(),
-                                        horizontalArrangement = Arrangement.spacedBy(8.dp)
-                                    ) {
-                                        Button(
-                                            onClick = { viewModel.updateOwnerBookingStatus(bk.id, "CONFIRMED") },
-                                            colors = ButtonDefaults.buttonColors(containerColor = PlayGreen),
-                                            shape = RoundedCornerShape(8.dp),
-                                            modifier = Modifier.weight(1f)
-                                        ) {
-                                            Icon(Icons.Filled.CheckCircle, contentDescription = null, tint = PlayNavyDark, modifier = Modifier.size(14.dp))
-                                            Spacer(modifier = Modifier.width(4.dp))
-                                            Text("Confirm Booking", color = PlayNavyDark, fontSize = 11.sp, fontWeight = FontWeight.Bold)
-                                        }
-                                        OutlinedButton(
-                                            onClick = { viewModel.updateOwnerBookingStatus(bk.id, "CANCELLED") },
-                                            shape = RoundedCornerShape(8.dp)
-                                        ) {
-                                            Text("Decline", color = Color(0xFFEF4444), fontSize = 11.sp)
-                                        }
-                                    }
-                                } else if (bk.status == "CONFIRMED") {
-                                    Spacer(modifier = Modifier.height(10.dp))
-                                    Row(
-                                        modifier = Modifier.fillMaxWidth(),
-                                        horizontalArrangement = Arrangement.spacedBy(8.dp)
-                                    ) {
-                                        Button(
-                                            onClick = { viewModel.updateOwnerBookingStatus(bk.id, "COMPLETED") },
-                                            colors = ButtonDefaults.buttonColors(containerColor = PlayGreen),
-                                            shape = RoundedCornerShape(8.dp),
-                                            modifier = Modifier.weight(1f)
-                                        ) {
-                                            Icon(Icons.Filled.CheckCircle, contentDescription = null, tint = PlayNavyDark, modifier = Modifier.size(14.dp))
-                                            Spacer(modifier = Modifier.width(4.dp))
-                                            Text("Mark Completed", color = PlayNavyDark, fontSize = 11.sp, fontWeight = FontWeight.Bold)
-                                        }
-                                        OutlinedButton(
-                                            onClick = { viewModel.updateOwnerBookingStatus(bk.id, "CANCELLED") },
-                                            shape = RoundedCornerShape(8.dp)
-                                        ) {
-                                            Text("Cancel Slot", color = Color(0xFFEF4444), fontSize = 11.sp)
-                                        }
-                                    }
-                                }
+                            Text(
+                                text = "No bookings under this filter yet.",
+                                fontSize = 13.sp,
+                                color = MaterialTheme.colorScheme.onSurfaceVariant,
+                                modifier = Modifier.padding(16.dp)
+                            )
+                        }
+                    } else {
+                        Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                            filteredBookings.forEach { bk ->
+                                OwnerBookingCard(
+                                    booking = bk,
+                                    onUpdateStatus = { newStatus -> viewModel.updateOwnerBookingStatus(bk.id, newStatus) }
+                                )
                             }
                         }
                     }
@@ -707,7 +799,7 @@ fun OwnerDashboardScreen(
                         viewModel.deleteFacility(targetFac.id)
                         facilityToDelete = null
                     },
-                    colors = ButtonDefaults.buttonColors(containerColor = Color(0xFFEF4444))
+                    colors = ButtonDefaults.buttonColors(containerColor = PlayRed)
                 ) {
                     Text("Remove", color = Color.White, fontWeight = FontWeight.Bold)
                 }
@@ -718,5 +810,242 @@ fun OwnerDashboardScreen(
                 }
             }
         )
+    }
+
+    if (slotToEditPrice != null) {
+        val targetSlot = slotToEditPrice!!
+        var priceText by remember(targetSlot.id) { mutableStateOf((targetSlot.pricePaise / 100).toString()) }
+        AlertDialog(
+            onDismissRequest = { slotToEditPrice = null },
+            title = { Text("Update Slot Price", fontWeight = FontWeight.Bold) },
+            text = {
+                Column {
+                    Text(
+                        text = "${targetSlot.date} • ${targetSlot.startTime} - ${targetSlot.endTime}",
+                        fontSize = 13.sp,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant
+                    )
+                    Spacer(modifier = Modifier.height(10.dp))
+                    OutlinedTextField(
+                        value = priceText,
+                        onValueChange = { priceText = it.filter { ch -> ch.isDigit() } },
+                        label = { Text("Slot Price (₹)") },
+                        keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Number),
+                        singleLine = true,
+                        modifier = Modifier.fillMaxWidth()
+                    )
+                }
+            },
+            confirmButton = {
+                val parsed = priceText.toLongOrNull() ?: 0L
+                Button(
+                    onClick = {
+                        if (parsed > 0) {
+                            viewModel.updateOwnerSlotSettings(targetSlot.id, priceRupees = parsed)
+                            slotToEditPrice = null
+                        }
+                    },
+                    enabled = parsed > 0,
+                    colors = ButtonDefaults.buttonColors(containerColor = PlayGreen)
+                ) {
+                    Text("Save Price", color = PlayNavyDark, fontWeight = FontWeight.Bold)
+                }
+            },
+            dismissButton = {
+                TextButton(onClick = { slotToEditPrice = null }) {
+                    Text("Cancel")
+                }
+            }
+        )
+    }
+}
+
+@Composable
+private fun OwnerKpiCard(
+    title: String,
+    value: String,
+    subtitle: String,
+    accent: Color,
+    modifier: Modifier = Modifier
+) {
+    Card(
+        colors = CardDefaults.cardColors(containerColor = PlayNavyDark),
+        shape = RoundedCornerShape(14.dp),
+        modifier = modifier
+    ) {
+        Column(modifier = Modifier.padding(14.dp)) {
+            Text(title, fontSize = 11.sp, color = Color(0xFF94A3B8))
+            Spacer(modifier = Modifier.height(2.dp))
+            Text(value, fontWeight = FontWeight.Black, fontSize = 20.sp, color = accent)
+            Text(subtitle, fontSize = 10.sp, color = Color(0xFF64748B))
+        }
+    }
+}
+
+@Composable
+private fun OwnerBookingCard(
+    booking: BookingEntity,
+    onUpdateStatus: (String) -> Unit
+) {
+    Card(
+        colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surface),
+        shape = RoundedCornerShape(12.dp),
+        elevation = CardDefaults.cardElevation(1.dp),
+        modifier = Modifier.fillMaxWidth()
+    ) {
+        Column(modifier = Modifier.padding(12.dp)) {
+            Row(
+                modifier = Modifier.fillMaxWidth(),
+                horizontalArrangement = Arrangement.SpaceBetween,
+                verticalAlignment = Alignment.CenterVertically
+            ) {
+                Text(
+                    text = booking.facilityName,
+                    fontWeight = FontWeight.Bold,
+                    fontSize = 14.sp,
+                    modifier = Modifier.weight(1f)
+                )
+                Surface(color = PlayNavyDark, shape = RoundedCornerShape(6.dp)) {
+                    Text(
+                        text = "${booking.bookingReference} • ${booking.status}",
+                        color = when (booking.status) {
+                            "CANCELLED", "REJECTED" -> Color(0xFFF87171)
+                            "PENDING" -> PlayAmber
+                            else -> PlayGreen
+                        },
+                        fontSize = 10.sp,
+                        fontWeight = FontWeight.Bold,
+                        modifier = Modifier.padding(horizontal = 7.dp, vertical = 3.dp)
+                    )
+                }
+            }
+
+            Spacer(modifier = Modifier.height(4.dp))
+
+            Row(
+                modifier = Modifier.fillMaxWidth(),
+                horizontalArrangement = Arrangement.SpaceBetween
+            ) {
+                Text(
+                    text = "${booking.sport} • ${booking.userName} • ${booking.date} (${booking.startTime} - ${booking.endTime})",
+                    fontSize = 12.sp,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                    modifier = Modifier.weight(1f)
+                )
+                Text(
+                    text = "₹${booking.totalAmountPaise / 100}",
+                    fontWeight = FontWeight.Black,
+                    fontSize = 14.sp,
+                    color = PlayGreenDark
+                )
+            }
+
+            if (booking.status == "PENDING") {
+                Spacer(modifier = Modifier.height(10.dp))
+                Row(
+                    modifier = Modifier.fillMaxWidth(),
+                    horizontalArrangement = Arrangement.spacedBy(8.dp)
+                ) {
+                    Button(
+                        onClick = { onUpdateStatus("CONFIRMED") },
+                        colors = ButtonDefaults.buttonColors(containerColor = PlayGreen),
+                        shape = RoundedCornerShape(8.dp),
+                        modifier = Modifier.weight(1f)
+                    ) {
+                        Icon(Icons.Filled.CheckCircle, contentDescription = null, tint = PlayNavyDark, modifier = Modifier.size(14.dp))
+                        Spacer(modifier = Modifier.width(4.dp))
+                        Text("Confirm Booking", color = PlayNavyDark, fontSize = 11.sp, fontWeight = FontWeight.Bold)
+                    }
+                    OutlinedButton(
+                        onClick = { onUpdateStatus("REJECTED") },
+                        shape = RoundedCornerShape(8.dp)
+                    ) {
+                        Icon(Icons.Filled.Close, contentDescription = null, tint = PlayRed, modifier = Modifier.size(14.dp))
+                        Spacer(modifier = Modifier.width(4.dp))
+                        Text("Reject", color = PlayRed, fontSize = 11.sp)
+                    }
+                }
+            } else if (booking.status == "CONFIRMED") {
+                Spacer(modifier = Modifier.height(10.dp))
+                Row(
+                    modifier = Modifier.fillMaxWidth(),
+                    horizontalArrangement = Arrangement.spacedBy(8.dp)
+                ) {
+                    Button(
+                        onClick = { onUpdateStatus("COMPLETED") },
+                        colors = ButtonDefaults.buttonColors(containerColor = PlayGreen),
+                        shape = RoundedCornerShape(8.dp),
+                        modifier = Modifier.weight(1f)
+                    ) {
+                        Icon(Icons.Filled.CheckCircle, contentDescription = null, tint = PlayNavyDark, modifier = Modifier.size(14.dp))
+                        Spacer(modifier = Modifier.width(4.dp))
+                        Text("Mark Completed", color = PlayNavyDark, fontSize = 11.sp, fontWeight = FontWeight.Bold)
+                    }
+                    OutlinedButton(
+                        onClick = { onUpdateStatus("CANCELLED") },
+                        shape = RoundedCornerShape(8.dp)
+                    ) {
+                        Text("Cancel Slot", color = PlayRed, fontSize = 11.sp)
+                    }
+                }
+            }
+        }
+    }
+}
+
+@Composable
+private fun OwnerEmptyGroundsCard(onRegister: () -> Unit) {
+    Card(
+        colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surface),
+        shape = RoundedCornerShape(16.dp),
+        elevation = CardDefaults.cardElevation(2.dp),
+        modifier = Modifier.fillMaxWidth()
+    ) {
+        Column(
+            modifier = Modifier
+                .fillMaxWidth()
+                .padding(24.dp),
+            horizontalAlignment = Alignment.CenterHorizontally
+        ) {
+            Box(
+                modifier = Modifier
+                    .size(64.dp)
+                    .clip(CircleShape)
+                    .background(PlayGreen.copy(alpha = 0.15f)),
+                contentAlignment = Alignment.Center
+            ) {
+                Icon(
+                    Icons.Filled.Storefront,
+                    contentDescription = null,
+                    tint = PlayGreenDark,
+                    modifier = Modifier.size(32.dp)
+                )
+            }
+            Spacer(modifier = Modifier.height(14.dp))
+            Text(
+                text = "No Facilities Registered Yet",
+                fontWeight = FontWeight.Bold,
+                fontSize = 17.sp,
+                color = MaterialTheme.colorScheme.onSurface
+            )
+            Spacer(modifier = Modifier.height(6.dp))
+            Text(
+                text = "Register your sports facility in 3 quick steps to start accepting reservations and managing slots.",
+                fontSize = 13.sp,
+                color = MaterialTheme.colorScheme.onSurfaceVariant,
+                textAlign = TextAlign.Center
+            )
+            Spacer(modifier = Modifier.height(18.dp))
+            Button(
+                onClick = onRegister,
+                colors = ButtonDefaults.buttonColors(containerColor = PlayGreen),
+                shape = RoundedCornerShape(10.dp),
+                modifier = Modifier.testTag("empty_state_register_button")
+            ) {
+                Icon(Icons.Filled.Add, contentDescription = null, tint = PlayNavyDark)
+                Spacer(modifier = Modifier.width(6.dp))
+                Text("Register Your First Ground", color = PlayNavyDark, fontWeight = FontWeight.Bold, fontSize = 14.sp)
+            }
+        }
     }
 }

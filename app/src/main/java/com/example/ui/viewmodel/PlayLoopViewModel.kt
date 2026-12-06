@@ -164,6 +164,10 @@ class PlayLoopViewModel(application: Application) : AndroidViewModel(application
 
     private var otpCountdownJob: Job? = null
 
+    private val _isUsernameAvailable = MutableStateFlow<Boolean?>(null)
+    val isUsernameAvailable: StateFlow<Boolean?> = _isUsernameAvailable.asStateFlow()
+    private var usernameCheckJob: Job? = null
+
     // UI Feedback Message
     private val _snackbarMessage = MutableSharedFlow<String>()
     val snackbarMessage: SharedFlow<String> = _snackbarMessage.asSharedFlow()
@@ -171,6 +175,10 @@ class PlayLoopViewModel(application: Application) : AndroidViewModel(application
     // Facilities & Search Filters
     val allFacilities: StateFlow<List<FacilityEntity>> = repository.getAllFacilities()
         .map { list -> list.distinctBy { it.id } }
+        .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5000), emptyList())
+
+    val activeFacilities: StateFlow<List<FacilityEntity>> = allFacilities
+        .map { list -> list.filter { it.isActive } }
         .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5000), emptyList())
 
     private val _selectedSportFilter = MutableStateFlow("All")
@@ -183,7 +191,7 @@ class PlayLoopViewModel(application: Application) : AndroidViewModel(application
     val filterIndoorOnly: StateFlow<Boolean> = _filterIndoorOnly.asStateFlow()
 
     val filteredFacilities: StateFlow<List<FacilityEntity>> = combine(
-        allFacilities,
+        activeFacilities,
         _selectedSportFilter,
         _searchQuery,
         _filterIndoorOnly
@@ -243,6 +251,23 @@ class PlayLoopViewModel(application: Application) : AndroidViewModel(application
         if (id == null) flowOf(emptyList()) else repository.getGameMembers(id).map { it.distinctBy { m -> m.userId } }
     }.stateIn(viewModelScope, SharingStarted.WhileSubscribed(5000), emptyList())
 
+    val allGameMembers: StateFlow<List<GameMemberEntity>> = repository.getAllGameMembersFlow()
+        .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5000), emptyList())
+
+    val allChatMessages: StateFlow<List<com.example.data.model.ChatMessageEntity>> = repository.getAllChatMessagesFlow()
+        .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5000), emptyList())
+
+    private val _activeChatGameId = MutableStateFlow<String?>(null)
+    val activeChatGameId: StateFlow<String?> = _activeChatGameId.asStateFlow()
+
+    val activeChatGame: StateFlow<GameEntity?> = _activeChatGameId.flatMapLatest { id ->
+        if (id == null) flowOf(null) else repository.getGameFlow(id)
+    }.stateIn(viewModelScope, SharingStarted.WhileSubscribed(5000), null)
+
+    val activeChatMembers: StateFlow<List<GameMemberEntity>> = _activeChatGameId.flatMapLatest { id ->
+        if (id == null) flowOf(emptyList()) else repository.getGameMembers(id).map { it.distinctBy { m -> m.userId } }
+    }.stateIn(viewModelScope, SharingStarted.WhileSubscribed(5000), emptyList())
+
     // My Bookings
     val userBookings: StateFlow<List<BookingEntity>> = _currentUserId.flatMapLatest { uid ->
         if (uid.isEmpty()) flowOf(emptyList()) else repository.getBookingsForUser(uid).map { it.distinctBy { b -> b.id } }
@@ -264,8 +289,8 @@ class PlayLoopViewModel(application: Application) : AndroidViewModel(application
         if (uid.isEmpty()) flowOf(emptyList()) else repository.getNotificationsForUser(uid).map { it.distinctBy { n -> n.id } }
     }.stateIn(viewModelScope, SharingStarted.WhileSubscribed(5000), emptyList())
 
-    val unreadNotificationsCount: StateFlow<Int> = notifications.map { list ->
-        list.count { !it.isRead }
+    val unreadNotificationsCount: StateFlow<Int> = combine(notifications, _currentUserId) { list, uid ->
+        list.count { it.userId == uid && !it.isRead }
     }.stateIn(viewModelScope, SharingStarted.WhileSubscribed(5000), 0)
 
     // Player Ratings for Profile
@@ -342,7 +367,7 @@ class PlayLoopViewModel(application: Application) : AndroidViewModel(application
     ) { facs, current, selId ->
         val userLat = current?.latitude ?: 12.9716
         val userLon = current?.longitude ?: 77.5946
-        val distinctFacs = facs.distinctBy { it.id }
+        val distinctFacs = facs.distinctBy { it.id }.filter { it.isActive }
 
         if (selId != null) {
             val selectedFac = distinctFacs.firstOrNull { it.id == selId }
@@ -449,7 +474,8 @@ class PlayLoopViewModel(application: Application) : AndroidViewModel(application
                 Screen.FacilityDetail,
                 Screen.Home,
                 Screen.FindGames,
-                Screen.NearbyRadar
+                Screen.NearbyRadar,
+                Screen.GameChat
             )
         ) {
             refreshData(showMessage = false)
@@ -505,12 +531,29 @@ class PlayLoopViewModel(application: Application) : AndroidViewModel(application
         val cleaned = username.filter { it.isLetterOrDigit() || it == '_' }.take(20).lowercase()
         _authUsername.value = cleaned
         _authError.value = null
+        checkUsernameAvailabilityDebounced(cleaned)
     }
 
     fun selectSuggestedUsername(suggestion: String) {
         val cleaned = suggestion.filter { it.isLetterOrDigit() || it == '_' }.take(20).lowercase()
         _authUsername.value = cleaned
         _authError.value = null
+        _isUsernameAvailable.value = true
+    }
+
+    private fun checkUsernameAvailabilityDebounced(cleaned: String) {
+        usernameCheckJob?.cancel()
+        if (cleaned.length < 3) {
+            _isUsernameAvailable.value = null
+            return
+        }
+        usernameCheckJob = viewModelScope.launch {
+            delay(350L)
+            val taken = repository.isUsernameTaken(cleaned)
+            if (_authUsername.value == cleaned) {
+                _isUsernameAvailable.value = !taken
+            }
+        }
     }
 
     fun generateUsernameSuggestions(customSeed: String? = null) {
@@ -1007,7 +1050,17 @@ class PlayLoopViewModel(application: Application) : AndroidViewModel(application
 
     fun openGameChat(gameId: String) {
         _selectedGameId.value = gameId
+        _activeChatGameId.value = gameId
         navigateTo(Screen.GameChat)
+    }
+
+    fun openChatHub() {
+        _activeChatGameId.value = null
+        navigateTo(Screen.GameChat)
+    }
+
+    fun closeActiveChatRoom() {
+        _activeChatGameId.value = null
     }
 
     fun createGame(
@@ -1125,12 +1178,15 @@ class PlayLoopViewModel(application: Application) : AndroidViewModel(application
     }
 
     fun invitePlayerToSelectedGame(targetUserId: String) {
-        val game = openGames.value.firstOrNull()
-        if (game != null) {
-            invitePlayerToGame(game.id, targetUserId)
+        val myOpenGame = openGames.value.firstOrNull {
+            it.openPositions > 0 && it.status != "COMPLETED" && it.creatorId == currentUser.value?.id
+        } ?: openGames.value.firstOrNull { it.openPositions > 0 && it.status != "COMPLETED" }
+        if (myOpenGame != null) {
+            invitePlayerToGame(myOpenGame.id, targetUserId)
         } else {
             viewModelScope.launch {
-                _snackbarMessage.emit("Game invite sent to player!")
+                _snackbarMessage.emit("Create an open match first so you can invite teammates to it.")
+                startCreateNewGame()
             }
         }
     }
@@ -1303,9 +1359,37 @@ class PlayLoopViewModel(application: Application) : AndroidViewModel(application
 
     // Owner Operations
     fun toggleSlotMaintenance(slotId: String, currentBlocked: Boolean) {
+        updateOwnerSlotSettings(slotId = slotId, blocked = !currentBlocked, priceRupees = null)
+    }
+
+    fun updateOwnerSlotSettings(slotId: String, blocked: Boolean? = null, priceRupees: Long? = null) {
         viewModelScope.launch {
-            repository.toggleSlotBlock(slotId, !currentBlocked)
-            _snackbarMessage.emit(if (!currentBlocked) "Slot marked under maintenance / blocked." else "Slot restored to available.")
+            val pricePaise = priceRupees?.let { it * 100L }
+            val res = repository.updateSlotSettings(slotId, blocked = blocked, pricePaise = pricePaise)
+            res.fold(
+                onSuccess = {
+                    val msg = when {
+                        blocked == true -> "Slot marked under maintenance / blocked."
+                        blocked == false -> "Slot restored to available."
+                        priceRupees != null -> "Slot price updated to ₹$priceRupees."
+                        else -> "Slot updated."
+                    }
+                    _snackbarMessage.emit(msg)
+                },
+                onFailure = { err ->
+                    _snackbarMessage.emit(err.message ?: "Failed to update slot.")
+                }
+            )
+        }
+    }
+
+    fun toggleFacilityActive(facility: FacilityEntity, active: Boolean) {
+        viewModelScope.launch {
+            val updated = facility.copy(isActive = active)
+            repository.updateFacilityDetails(updated)
+            _snackbarMessage.emit(
+                if (active) "'${facility.name}' activated and live for bookings." else "'${facility.name}' paused from player listings."
+            )
         }
     }
 
@@ -1342,7 +1426,9 @@ class PlayLoopViewModel(application: Application) : AndroidViewModel(application
         amenities: String,
         isIndoor: Boolean,
         contactPhone: String = "",
-        description: String
+        description: String,
+        imageUrl: String = "",
+        isActive: Boolean = true
     ) {
         viewModelScope.launch {
             val user = currentUser.value ?: return@launch
@@ -1363,7 +1449,9 @@ class PlayLoopViewModel(application: Application) : AndroidViewModel(application
                         closeTime = closeTime.trim(),
                         amenities = amenities.trim(),
                         isIndoor = isIndoor,
-                        contactPhone = contactPhone.ifBlank { existing.contactPhone }
+                        contactPhone = contactPhone.ifBlank { existing.contactPhone },
+                        imageUrl = imageUrl.trim(),
+                        isActive = isActive
                     )
                     repository.updateFacilityDetails(updated)
                     _editingFacilityId.value = null
@@ -1398,7 +1486,9 @@ class PlayLoopViewModel(application: Application) : AndroidViewModel(application
                 isIndoor = isIndoor,
                 rating = 5.0f,
                 reviewsCount = 0,
-                contactPhone = contactPhone.ifBlank { "+91 98765 43210" }
+                contactPhone = contactPhone.ifBlank { "+91 98765 43210" },
+                imageUrl = imageUrl.trim(),
+                isActive = isActive
             )
             // Real registration with slot generation across all available dates
             repository.registerFacilityWithSlots(newFac, availableDates)

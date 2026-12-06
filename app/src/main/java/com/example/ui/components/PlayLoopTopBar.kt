@@ -58,7 +58,8 @@ fun PlayLoopTopBar(
     unreadCount: Int,
     onNavigateBack: () -> Unit,
     onOpenNotifications: () -> Unit,
-    onLogout: () -> Unit
+    onLogout: () -> Unit,
+    isChatHub: Boolean = false
 ) {
     var showUserMenu by remember { mutableStateOf(false) }
 
@@ -82,7 +83,7 @@ fun PlayLoopTopBar(
                 Screen.MyBookings,
                 Screen.PlayerProfile,
                 Screen.OwnerDashboard
-            )
+            ) || (currentScreen == Screen.GameChat && isChatHub)
 
             if (!isRootScreen) {
                 IconButton(
@@ -128,8 +129,8 @@ fun PlayLoopTopBar(
                         Screen.Notifications -> "Notification Center"
                         Screen.PlayerProfile -> "Player Profile"
                         Screen.OwnerDashboard -> "Turf Owner Portal"
-                        Screen.AddEditFacility -> "Register Ground"
-                        Screen.GameChat -> "Team Match Chat"
+                        Screen.AddEditFacility -> "Manage Ground"
+                        Screen.GameChat -> if (isChatHub) "Squad Chats" else "Team Match Chat"
                         Screen.Auth -> "Login to PlayLoop"
                     },
                     color = Color.White,

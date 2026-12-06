@@ -150,6 +150,9 @@ interface GameDao {
     @Query("SELECT * FROM game_members WHERE gameId = :gameId")
     fun getGameMembers(gameId: String): Flow<List<GameMemberEntity>>
 
+    @Query("SELECT * FROM game_members")
+    fun getAllGameMembers(): Flow<List<GameMemberEntity>>
+
     @Query("SELECT * FROM game_members WHERE gameId = :gameId")
     suspend fun getGameMembersSync(gameId: String): List<GameMemberEntity>
 
@@ -171,7 +174,7 @@ interface GameDao {
 
 @Dao
 interface NotificationDao {
-    @Query("SELECT * FROM notifications WHERE userId = :userId ORDER BY createdAt DESC")
+    @Query("SELECT * FROM notifications WHERE userId = :userId OR senderId = :userId ORDER BY createdAt DESC")
     fun getNotificationsForUser(userId: String): Flow<List<InAppNotificationEntity>>
 
     @Insert(onConflict = OnConflictStrategy.REPLACE)
@@ -198,6 +201,9 @@ interface NotificationDao {
 
 @Dao
 interface ChatDao {
+    @Query("SELECT * FROM chat_messages ORDER BY timestamp DESC")
+    fun getAllChatMessages(): Flow<List<com.example.data.model.ChatMessageEntity>>
+
     @Query("SELECT * FROM chat_messages WHERE gameId = :gameId ORDER BY timestamp ASC")
     fun getChatMessagesForGame(gameId: String): Flow<List<com.example.data.model.ChatMessageEntity>>
 

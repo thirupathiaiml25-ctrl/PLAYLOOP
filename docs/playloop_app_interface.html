@@ -587,6 +587,8 @@
       radarData: { facilities: [], players: [] },
       selectedRadarItem: null,
       ownerSelectedDate: null,
+      ownerBookingFilter: 'ALL',
+      alertsFilter: 'ALL',
       ratingDraft: null,
       activeTab: 'auth',
       chatPollTimer: null
@@ -1012,11 +1014,11 @@
       if (!state.user) return toast('Please sign in first', true);
       const p = (state.radarData.players || []).find(x => x.id === playerId) || state.players.find(x => x.id === playerId);
       if (!p) return;
-      const openMatches = state.games.filter(g => g.status === 'OPEN');
+      const openMatches = state.games.filter(g => g.status === 'OPEN' && (g.confirmedPlayersCount || 0) < g.maxPlayers);
       if (!openMatches.length) {
         openModal(`
           <h3>Invite ${esc(p.displayName)}</h3>
-          <div class="muted" style="margin:8px 0 14px 0;">You don't have any open matches yet. Host a match first to send a squad invitation!</div>
+          <div class="muted" style="margin:8px 0 14px 0;">You don't have any open matches needing players yet. Host a match first to send a squad invitation!</div>
           <div class="row" style="justify-content:flex-end;">
             <button class="btn btn-outline btn-sm" onclick="closeModal()">Close</button>
             <button class="btn btn-primary btn-sm" onclick="closeModal();switchTab('games');toggleHostForm()">Host Match</button>
@@ -1028,12 +1030,15 @@
         <h3>Invite ${esc(p.displayName)} (@${esc(p.username)})</h3>
         <div class="muted" style="margin-bottom:10px;">Select which open match to invite this player to:</div>
         <div style="display:flex;flex-direction:column;gap:8px;margin-bottom:12px;">
-          ${openMatches.map(g => `
-            <button class="btn btn-outline" style="justify-content:space-between;width:100%;" onclick="sendInviteToGame('${esc(g.id)}','${esc(p.id)}','${esc(p.displayName)}')">
+          ${openMatches.map(g => {
+            const alreadyInvited = state.notifications.some(n => n.type === 'INVITATION' && n.referenceId === g.id && n.userId === p.id && n.requestStatus === 'PENDING')
+              || state.gameMembers.some(m => m.gameId === g.id && m.userId === p.id && m.requestStatus !== 'DECLINED');
+            return `
+            <button class="btn btn-outline" style="justify-content:space-between;width:100%;" ${alreadyInvited ? 'disabled' : ''} onclick="sendInviteToGame('${esc(g.id)}','${esc(p.id)}','${esc(p.displayName)}')">
               <span>${esc(g.title)} (${esc(g.sport)})</span>
-              <span class="muted">${esc(g.date)} ${esc(g.startTime)}</span>
+              <span class="${alreadyInvited ? 'chip warn' : 'muted'}">${alreadyInvited ? 'Invited' : esc(g.date) + ' ' + esc(g.startTime)}</span>
             </button>
-          `).join('')}
+          `;}).join('')}
         </div>
         <div class="row" style="justify-content:flex-end;">
           <button class="btn btn-soft btn-sm" onclick="closeModal()">Cancel</button>
@@ -1053,6 +1058,7 @@
             inviterId: state.user.id
           })
         });
+        await syncAll();
         closeModal();
         toast(`Invitation sent to ${name}!`);
       } catch (e) { toast(e.message, true); }
@@ -1436,6 +1442,33 @@
       } catch (e) { toast(e.message, true); }
     }
 
+    async function toggleFacilityActive(facId, nextActive) {
+      try {
+        await api(`/api/facilities/${encodeURIComponent(facId)}`, {
+          method: 'PUT',
+          body: JSON.stringify({ isActive: Boolean(nextActive) })
+        });
+        await syncAll(true);
+        toast(nextActive ? 'Ground activated & visible to players' : 'Ground paused from player search');
+      } catch (e) { toast(e.message, true); }
+    }
+
+    async function editSlotPrice(slotId, currentPaise) {
+      const currentRupees = Math.floor((currentPaise || 0) / 100);
+      const val = prompt('Enter custom hourly price (₹) for this slot:', String(currentRupees));
+      if (val === null) return;
+      const rupees = Number(val);
+      if (!rupees || rupees <= 0) return toast('Enter a valid price above ₹0', true);
+      try {
+        await api(`/api/facilities/slots/${encodeURIComponent(slotId)}`, {
+          method: 'PATCH',
+          body: JSON.stringify({ pricePaise: Math.round(rupees * 100) })
+        });
+        await syncAll(true);
+        toast(`Slot price updated to ₹${Math.round(rupees)}`);
+      } catch (e) { toast(e.message, true); }
+    }
+
     async function toggleBlockSlot(slotId, blocked) {
       try {
         await api(`/api/facilities/slots/${encodeURIComponent(slotId)}/block`, {
@@ -1517,7 +1550,7 @@
       document.getElementById('user-summary-role').textContent = u ? `${u.role === 'OWNER' ? 'Turf Owner' : 'Player'} • Reliability ${u.reliabilityScore}%` : 'Sign in or sign up to continue';
       document.getElementById('logout-btn').classList.toggle('hidden', !u);
 
-      const unread = state.notifications.filter(n => !n.isRead).length;
+      const unread = u ? state.notifications.filter(n => n.userId === u.id && !n.isRead).length : 0;
       const badge = document.getElementById('notif-badge');
       badge.textContent = unread;
       badge.classList.toggle('hidden', unread === 0);
@@ -1647,6 +1680,7 @@
       const date = document.getElementById('turf-date')?.value || defaultDate();
 
       const filtered = state.facilities.filter(f => {
+        if (f.isActive === false) return false;
         const matchQ = !q || f.name.toLowerCase().includes(q) || f.area.toLowerCase().includes(q);
         const matchS = sport === 'All' || f.sports.toLowerCase().includes(sport.toLowerCase());
         return matchQ && matchS;
@@ -1692,8 +1726,8 @@
       if (!state.user) { box.innerHTML = '<div class="card muted">Sign in to view your bookings.</div>'; return; }
       const mine = state.bookings.filter(b => b.userId === state.user.id);
       box.innerHTML = mine.map(b => {
-        const chipCls = (b.status === 'CONFIRMED' || b.status === 'COMPLETED') ? 'ok' : b.status === 'PENDING' ? 'warn' : b.status === 'CANCELLED' ? 'err' : '';
-        const statusHint = b.status === 'PENDING' ? ' • Awaiting owner confirmation' : '';
+        const chipCls = (b.status === 'CONFIRMED' || b.status === 'COMPLETED') ? 'ok' : b.status === 'PENDING' ? 'warn' : (b.status === 'CANCELLED' || b.status === 'REJECTED') ? 'err' : '';
+        const statusHint = b.status === 'PENDING' ? ' • Awaiting owner confirmation' : b.status === 'REJECTED' ? ' • Declined by owner' : '';
         return `
         <div class="card between">
           <div>
@@ -1801,54 +1835,101 @@
       if (feed) feed.scrollTop = feed.scrollHeight;
     }
 
+    function setAlertsFilter(f) {
+      state.alertsFilter = f;
+      renderAlerts();
+    }
+
     function renderAlerts() {
       const box = document.getElementById('alerts-container');
       if (!box) return;
       if (!state.user) { box.innerHTML = '<div class="card muted">Sign in to view notifications.</div>'; return; }
-      const myFacIds = new Set(state.facilities.filter(f => f.ownerId === state.user.id).map(f => f.id));
-      box.innerHTML = state.notifications.map(n => {
+      const uid = state.user.id;
+      const myFacIds = new Set(state.facilities.filter(f => f.ownerId === uid).map(f => f.id));
+      const incoming = state.notifications.filter(n => n.userId === uid);
+      const sent = state.notifications.filter(n => n.senderId === uid && n.userId !== uid && (n.type === 'INVITATION' || n.type === 'JOIN_REQUEST'));
+      const f = state.alertsFilter || 'ALL';
+      const list = f === 'SENT'
+        ? sent
+        : f === 'INCOMING'
+          ? incoming.filter(n => n.type === 'INVITATION' || n.type === 'JOIN_REQUEST' || (state.user.role === 'OWNER' && n.type === 'BOOKING'))
+          : f === 'BOOKINGS'
+            ? incoming.filter(n => n.type === 'BOOKING')
+            : f === 'RATINGS'
+              ? incoming.filter(n => n.type === 'RATING_REMINDER')
+              : incoming;
+
+      const tabsHtml = `
+        <div class="row" style="margin-bottom:10px;flex-wrap:wrap;">
+          ${[
+            ['ALL', `All (${incoming.length})`],
+            ['INCOMING', 'Incoming'],
+            ['SENT', `Sent (${sent.length})`],
+            ['BOOKINGS', 'Bookings'],
+            ['RATINGS', 'Ratings']
+          ].map(([key, label]) => `
+            <button class="btn btn-sm ${f === key ? 'btn-primary' : 'btn-outline'}" onclick="setAlertsFilter('${key}')">${esc(label)}</button>
+          `).join('')}
+        </div>
+      `;
+
+      box.innerHTML = tabsHtml + (list.map(n => {
+        const isOutgoing = n.senderId === uid && n.userId !== uid;
+        const targetPlayer = state.players.find(p => p.id === n.userId);
         const chipCls = (n.requestStatus === 'ACCEPTED' || n.requestStatus === 'CONFIRMED' || n.requestStatus === 'COMPLETED')
           ? 'ok'
-          : (n.requestStatus === 'DECLINED' || n.requestStatus === 'CANCELLED')
+          : (n.requestStatus === 'DECLINED' || n.requestStatus === 'CANCELLED' || n.requestStatus === 'REJECTED')
             ? 'err'
             : n.requestStatus === 'PENDING' ? 'warn' : '';
         const bookingObj = n.type === 'BOOKING' && n.referenceId ? state.bookings.find(b => b.id === n.referenceId) : null;
-        const canOwnerConfirm = state.user.role === 'OWNER'
+        const canOwnerConfirm = !isOutgoing && state.user.role === 'OWNER'
           && n.type === 'BOOKING'
           && n.referenceId
           && (bookingObj ? (myFacIds.has(bookingObj.facilityId) && bookingObj.status === 'PENDING') : n.requestStatus === 'PENDING');
         return `
-        <div class="card" style="background:${n.isRead ? '#fff' : '#f5f3ff'};">
+        <div class="card" style="background:${n.isRead || isOutgoing ? '#fff' : '#f5f3ff'};">
           <div class="between">
             <strong>${esc(n.title)}</strong>
-            <span class="chip ${chipCls}">${esc(n.type)}</span>
+            <span class="chip ${chipCls}">${esc(isOutgoing ? (n.requestStatus || 'PENDING') : n.type)}</span>
           </div>
           <div class="muted" style="margin:4px 0 8px 0;">${esc(n.message)}</div>
-          <div class="row">
-            ${n.type === 'INVITATION' && n.requestStatus === 'PENDING' ? `
-              <button class="btn btn-primary btn-sm" onclick="respondInvite('${esc(n.id)}','${esc(n.referenceId)}',true)">Accept Invite</button>
-              <button class="btn btn-outline btn-sm" onclick="respondInvite('${esc(n.id)}','${esc(n.referenceId)}',false)">Decline</button>
-            ` : ''}
-            ${n.type === 'JOIN_REQUEST' && n.requestStatus === 'PENDING' ? `
-              <button class="btn btn-primary btn-sm" onclick="respondJoin('${esc(n.referenceId)}','${esc(n.senderId)}',true)">Approve</button>
-              <button class="btn btn-outline btn-sm" onclick="respondJoin('${esc(n.referenceId)}','${esc(n.senderId)}',false)">Decline</button>
-            ` : ''}
-            ${canOwnerConfirm ? `
-              <button class="btn btn-emerald btn-sm" onclick="updateBookingStatus('${esc(n.referenceId)}','CONFIRMED')">Confirm Booking</button>
-              <button class="btn btn-danger btn-sm" onclick="updateBookingStatus('${esc(n.referenceId)}','CANCELLED')">Decline</button>
-            ` : ''}
-            ${n.type === 'RATING_REMINDER' ? `
-              <button class="btn btn-primary btn-sm" onclick="openRatingModal('${esc(n.referenceId || '')}')">★ Rate Players</button>
-            ` : ''}
-            ${!n.isRead ? `<button class="btn btn-soft btn-sm" onclick="markRead('${esc(n.id)}')">Mark Read</button>` : ''}
-          </div>
+          ${isOutgoing ? `
+            <div class="between">
+              <span class="muted">Sent to <strong>${esc(targetPlayer?.displayName || 'Player')}</strong></span>
+              <span class="chip ${chipCls}">${n.requestStatus === 'ACCEPTED' ? '✓ Accepted' : n.requestStatus === 'DECLINED' ? '✕ Declined' : '⏳ Awaiting Reply'}</span>
+            </div>
+          ` : `
+            <div class="row">
+              ${n.type === 'INVITATION' && n.requestStatus === 'PENDING' ? `
+                <button class="btn btn-primary btn-sm" onclick="respondInvite('${esc(n.id)}','${esc(n.referenceId)}',true)">Accept Invite</button>
+                <button class="btn btn-outline btn-sm" onclick="respondInvite('${esc(n.id)}','${esc(n.referenceId)}',false)">Decline</button>
+              ` : ''}
+              ${n.type === 'JOIN_REQUEST' && n.requestStatus === 'PENDING' ? `
+                <button class="btn btn-primary btn-sm" onclick="respondJoin('${esc(n.referenceId)}','${esc(n.senderId)}',true)">Approve</button>
+                <button class="btn btn-outline btn-sm" onclick="respondJoin('${esc(n.referenceId)}','${esc(n.senderId)}',false)">Decline</button>
+              ` : ''}
+              ${canOwnerConfirm ? `
+                <button class="btn btn-emerald btn-sm" onclick="updateBookingStatus('${esc(n.referenceId)}','CONFIRMED')">Confirm Booking</button>
+                <button class="btn btn-danger btn-sm" onclick="updateBookingStatus('${esc(n.referenceId)}','REJECTED')">Reject</button>
+              ` : ''}
+              ${n.type === 'RATING_REMINDER' ? `
+                <button class="btn btn-primary btn-sm" onclick="openRatingModal('${esc(n.referenceId || '')}')">★ Rate Players</button>
+              ` : ''}
+              ${!n.isRead ? `<button class="btn btn-soft btn-sm" onclick="markRead('${esc(n.id)}')">Mark Read</button>` : ''}
+            </div>
+          `}
         </div>
       `;
-      }).join('') || '<div class="card muted">No notifications yet.</div>';
+      }).join('') || '<div class="card muted">No items in this view yet.</div>');
     }
 
     function setOwnerDate(dateStr) {
       state.ownerSelectedDate = dateStr;
+      renderOwner();
+    }
+
+    function setOwnerBookingFilter(filterStr) {
+      state.ownerBookingFilter = filterStr;
       renderOwner();
     }
 
@@ -1866,7 +1947,7 @@
 
       const myFacs = state.facilities.filter(f => f.ownerId === state.user.id);
       const myFacIds = new Set(myFacs.map(f => f.id));
-      const statusRank = { PENDING: 0, CONFIRMED: 1, COMPLETED: 2, CANCELLED: 3 };
+      const statusRank = { PENDING: 0, CONFIRMED: 1, COMPLETED: 2, REJECTED: 3, CANCELLED: 4 };
       const facBookings = state.bookings
         .filter(b => myFacIds.has(b.facilityId))
         .slice()
@@ -1879,7 +1960,7 @@
       ])).sort();
 
       const todaySlotsAll = state.slots.filter(s => myFacIds.has(s.facilityId) && s.date === today);
-      const todayBookingsActive = facBookings.filter(b => b.date === today && b.status !== 'CANCELLED');
+      const todayBookingsActive = facBookings.filter(b => b.date === today && b.status !== 'CANCELLED' && b.status !== 'REJECTED');
       const todaySlotKeysWithBooking = new Set(todayBookingsActive.map(b => `${b.facilityId}_${b.date}_${b.startTime}`));
       const bookedSlotsCount = todaySlotsAll.filter(s => {
         const hasSport = (s.bookedSports || '').split(',').map(x => x.trim()).filter(Boolean).length > 0;
@@ -1888,16 +1969,21 @@
       const pendingCount = facBookings.filter(b => b.status === 'PENDING').length;
       const confirmedCount = facBookings.filter(b => b.status === 'CONFIRMED').length;
       const completedCount = facBookings.filter(b => b.status === 'COMPLETED').length;
+      const rejectedCount = facBookings.filter(b => b.status === 'REJECTED').length;
+      const cancelledCount = facBookings.filter(b => b.status === 'CANCELLED').length;
+      const upcomingCount = facBookings.filter(b => b.date > localTodayStr() && (b.status === 'PENDING' || b.status === 'CONFIRMED')).length;
       const revenueRupees = Math.floor(
         facBookings.filter(b => b.status === 'CONFIRMED' || b.status === 'COMPLETED').reduce((sum, b) => sum + (b.totalAmountPaise || 0), 0) / 100
       );
+      const bf = state.ownerBookingFilter || 'ALL';
+      const visibleBookings = bf === 'ALL' ? facBookings : facBookings.filter(b => b.status === bf);
 
       box.innerHTML = `
         ${pendingCount > 0 ? `
           <div class="card" style="background:#fffbeb;border-color:#fcd34d;display:flex;justify-content:space-between;align-items:center;gap:12px;flex-wrap:wrap;">
             <div>
               <strong style="color:#92400e;">⏳ ${pendingCount} Player Booking Request${pendingCount === 1 ? '' : 's'} Waiting for Confirmation</strong>
-              <div class="muted" style="color:#b45309;">Review and confirm requests below so players can see their confirmed booking.</div>
+              <div class="muted" style="color:#b45309;">Review and confirm requests below so players see their booking confirmed.</div>
             </div>
             <button class="btn btn-soft btn-sm" onclick="syncAll(false)">Refresh</button>
           </div>
@@ -1907,7 +1993,7 @@
           <div class="card" style="margin-bottom:0;">
             <div class="muted">Today's Slots (${esc(today)})</div>
             <div style="font-size:22px;font-weight:900;color:var(--primary);">${bookedSlotsCount} / ${todaySlotsAll.length} Booked</div>
-            <div class="muted">${todayBookingsActive.length} sport booking${todayBookingsActive.length === 1 ? '' : 's'} on this date</div>
+            <div class="muted">${todayBookingsActive.length} active • ${upcomingCount} upcoming</div>
           </div>
           <div class="card" style="margin-bottom:0;">
             <div class="muted">Booking Pipeline</div>
@@ -1915,9 +2001,9 @@
             <div class="muted">${confirmedCount} Confirmed • ${completedCount} Completed</div>
           </div>
           <div class="card" style="margin-bottom:0;">
-            <div class="muted">Confirmed Revenue</div>
+            <div class="muted">Confirmed Earnings</div>
             <div style="font-size:22px;font-weight:900;color:#047857;">₹${revenueRupees}</div>
-            <div class="muted">${myFacs.length} Registered Ground${myFacs.length === 1 ? '' : 's'}</div>
+            <div class="muted">${myFacs.filter(x => x.isActive !== false).length}/${myFacs.length} Active Ground${myFacs.length === 1 ? '' : 's'}</div>
           </div>
         </div>
 
@@ -1956,16 +2042,21 @@
             const hasBk = facTodayActive.some(b => b.startTime === s.startTime);
             return s.isBooked || hasSport || hasBk;
           }).length;
+          const isFacActive = f.isActive !== false;
           return `
             <div class="card">
-              <div class="between">
+              <div class="between" style="flex-wrap:wrap;gap:8px;">
                 <div>
                   <strong>${esc(f.name)}</strong> <span class="muted">(${esc(f.area)})</span>
-                  <span class="chip ${facTodayBookedSlotCount > 0 ? 'ok' : ''}" style="margin-left:6px;">${facTodayBookedSlotCount}/${todaySlots.length} Slots Booked (${facTodayActive.length} bookings)</span>
+                  <span class="chip ${isFacActive ? 'ok' : 'warn'}" style="margin-left:6px;">${isFacActive ? 'LIVE' : 'PAUSED'}</span>
+                  <span class="chip ${facTodayBookedSlotCount > 0 ? 'ok' : ''}" style="margin-left:4px;">${facTodayBookedSlotCount}/${todaySlots.length} Slots Booked (${facTodayActive.length} bookings)</span>
                 </div>
-                <button class="btn btn-danger btn-sm" onclick="deleteFacility('${esc(f.id)}')">Delete</button>
+                <div class="row">
+                  <button class="btn btn-soft btn-sm" onclick="toggleFacilityActive('${esc(f.id)}',${!isFacActive})">${isFacActive ? 'Pause Ground' : 'Activate Ground'}</button>
+                  <button class="btn btn-danger btn-sm" onclick="deleteFacility('${esc(f.id)}')">Delete</button>
+                </div>
               </div>
-              <div class="muted" style="margin-top:4px;">Tap any open/blocked slot (${esc(today)}) to toggle maintenance:</div>
+              <div class="muted" style="margin-top:4px;">Tap any unbooked slot (${esc(today)}) to block/unblock, or click ₹ to edit slot price:</div>
               <div class="slot-grid">
                 ${todaySlots.map(s => {
                   const slotBookings = facTodayActive.filter(b => b.startTime === s.startTime);
@@ -1980,11 +2071,14 @@
                       ? `${s.startTime} (${bookedArr.length || slotBookings.length}/${totalSportsCount || 1} ${hasPending ? 'Pending' : 'Booked'}: ${sportsTag})`
                       : s.isBlocked
                         ? `${s.startTime} (Blocked)`
-                        : `${s.startTime} (Open)`;
+                        : `${s.startTime} (₹${Math.floor((s.pricePaise || 0) / 100)})`;
                   return `
-                  <button class="slot-btn ${hasAnyBooking ? 'booked' : s.isBlocked ? 'blocked' : ''}" ${hasAnyBooking ? 'disabled' : ''} onclick="toggleBlockSlot('${esc(s.id)}',${!s.isBlocked})">
-                    ${esc(label)}
-                  </button>
+                  <div style="display:flex;flex-direction:column;gap:4px;">
+                    <button class="slot-btn ${hasAnyBooking ? 'booked' : s.isBlocked ? 'blocked' : ''}" ${hasAnyBooking ? 'disabled' : ''} onclick="toggleBlockSlot('${esc(s.id)}',${!s.isBlocked})">
+                      ${esc(label)}
+                    </button>
+                    ${!hasAnyBooking ? `<button class="btn btn-soft btn-sm" style="font-size:10px;padding:2px 6px;" onclick="editSlotPrice('${esc(s.id)}',${s.pricePaise || 0})">Edit ₹</button>` : ''}
+                  </div>
                 `;
                 }).join('') || '<div class="muted">No slots generated for this date.</div>'}
               </div>
@@ -1993,12 +2087,24 @@
         }).join('')}
 
         <div class="card">
-          <div class="between" style="margin-bottom:6px;">
+          <div class="between" style="margin-bottom:8px;flex-wrap:wrap;gap:8px;">
             <h3 style="margin:0;">Venue Reservations (${facBookings.length})</h3>
             <button class="btn btn-soft btn-sm" onclick="syncAll(false)">Refresh List</button>
           </div>
-          ${facBookings.map(b => {
-            const chipCls = (b.status === 'CONFIRMED' || b.status === 'COMPLETED') ? 'ok' : b.status === 'PENDING' ? 'warn' : b.status === 'CANCELLED' ? 'err' : '';
+          <div class="row" style="margin-bottom:10px;flex-wrap:wrap;">
+            ${[
+              ['ALL', `All (${facBookings.length})`],
+              ['PENDING', `Requests (${pendingCount})`],
+              ['CONFIRMED', `Confirmed (${confirmedCount})`],
+              ['COMPLETED', `Completed (${completedCount})`],
+              ['REJECTED', `Rejected (${rejectedCount})`],
+              ['CANCELLED', `Cancelled (${cancelledCount})`]
+            ].map(([key, label]) => `
+              <button class="btn btn-sm ${bf === key ? 'btn-primary' : 'btn-outline'}" onclick="setOwnerBookingFilter('${key}')">${esc(label)}</button>
+            `).join('')}
+          </div>
+          ${visibleBookings.map(b => {
+            const chipCls = (b.status === 'CONFIRMED' || b.status === 'COMPLETED') ? 'ok' : b.status === 'PENDING' ? 'warn' : (b.status === 'CANCELLED' || b.status === 'REJECTED') ? 'err' : '';
             return `
             <div class="between" style="padding:10px 0;border-bottom:1px solid var(--border);gap:10px;">
               <div>
@@ -2009,7 +2115,7 @@
               <div class="row">
                 ${b.status === 'PENDING' ? `
                   <button class="btn btn-primary btn-sm" onclick="updateBookingStatus('${esc(b.id)}','CONFIRMED')">Confirm Booking</button>
-                  <button class="btn btn-danger btn-sm" onclick="updateBookingStatus('${esc(b.id)}','CANCELLED')">Decline</button>
+                  <button class="btn btn-danger btn-sm" onclick="updateBookingStatus('${esc(b.id)}','REJECTED')">Reject</button>
                 ` : b.status === 'CONFIRMED' ? `
                   <button class="btn btn-emerald btn-sm" onclick="updateBookingStatus('${esc(b.id)}','COMPLETED')">Mark Completed</button>
                   <button class="btn btn-danger btn-sm" onclick="updateBookingStatus('${esc(b.id)}','CANCELLED')">Cancel</button>
@@ -2019,7 +2125,7 @@
               </div>
             </div>
           `;
-          }).join('') || '<div class="muted">No reservations yet.</div>'}
+          }).join('') || '<div class="muted">No reservations matching this filter.</div>'}
         </div>
       `;
     }

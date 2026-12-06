@@ -175,7 +175,8 @@ fun BookingCard(
     val isPending = booking.status == "PENDING"
     val isConfirmed = booking.status == "CONFIRMED"
     val isCompleted = booking.status == "COMPLETED"
-    val isCancelled = booking.status == "CANCELLED"
+    val isRejected = booking.status == "REJECTED"
+    val isCancelled = booking.status == "CANCELLED" || isRejected
 
     Card(
         colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surface),
@@ -241,6 +242,14 @@ fun BookingCard(
                     text = "Waiting for ground owner confirmation",
                     fontSize = 11.sp,
                     color = Color(0xFFB45309),
+                    fontWeight = FontWeight.Medium
+                )
+            } else if (isRejected) {
+                Spacer(modifier = Modifier.height(6.dp))
+                Text(
+                    text = "Booking request declined by ground owner",
+                    fontSize = 11.sp,
+                    color = Color(0xFF991B1B),
                     fontWeight = FontWeight.Medium
                 )
             }

@@ -59,11 +59,13 @@ import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.vector.ImageVector
+import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
+import coil.compose.AsyncImage
 import com.example.data.model.FacilityEntity
 import com.example.data.model.GameEntity
 import com.example.ui.navigation.Screen
@@ -82,7 +84,7 @@ fun HomeScreen(
     modifier: Modifier = Modifier
 ) {
     val currentUser by viewModel.currentUser.collectAsState()
-    val facilities by viewModel.allFacilities.collectAsState()
+    val facilities by viewModel.activeFacilities.collectAsState()
     val games by viewModel.openGames.collectAsState()
     val nearbyPlayers by viewModel.nearbyRadarPlayers.collectAsState()
     val selectedSport by viewModel.selectedSportFilter.collectAsState()
@@ -195,6 +197,66 @@ fun HomeScreen(
                                 Text("Create Game", color = Color.White, fontWeight = FontWeight.SemiBold, fontSize = 13.sp)
                             }
                         }
+                    }
+                }
+            }
+        }
+
+        // Quick Access Hub (Grounds, Open Games, Radar)
+        item {
+            Row(
+                modifier = Modifier.fillMaxWidth(),
+                horizontalArrangement = Arrangement.spacedBy(10.dp)
+            ) {
+                Surface(
+                    color = MaterialTheme.colorScheme.surface,
+                    shape = RoundedCornerShape(14.dp),
+                    shadowElevation = 1.dp,
+                    modifier = Modifier
+                        .weight(1f)
+                        .clickable { viewModel.navigateTo(Screen.ExploreGrounds) }
+                ) {
+                    Column(
+                        modifier = Modifier.padding(vertical = 12.dp, horizontal = 8.dp),
+                        horizontalAlignment = Alignment.CenterHorizontally
+                    ) {
+                        Icon(Icons.Filled.SportsCricket, contentDescription = null, tint = PlayGreenDark, modifier = Modifier.size(22.dp))
+                        Spacer(modifier = Modifier.height(4.dp))
+                        Text("Grounds", fontWeight = FontWeight.Bold, fontSize = 12.sp, color = MaterialTheme.colorScheme.onSurface)
+                    }
+                }
+                Surface(
+                    color = MaterialTheme.colorScheme.surface,
+                    shape = RoundedCornerShape(14.dp),
+                    shadowElevation = 1.dp,
+                    modifier = Modifier
+                        .weight(1f)
+                        .clickable { viewModel.navigateTo(Screen.FindGames) }
+                ) {
+                    Column(
+                        modifier = Modifier.padding(vertical = 12.dp, horizontal = 8.dp),
+                        horizontalAlignment = Alignment.CenterHorizontally
+                    ) {
+                        Icon(Icons.Filled.Groups, contentDescription = null, tint = PlayGreenDark, modifier = Modifier.size(22.dp))
+                        Spacer(modifier = Modifier.height(4.dp))
+                        Text("Open Games", fontWeight = FontWeight.Bold, fontSize = 12.sp, color = MaterialTheme.colorScheme.onSurface)
+                    }
+                }
+                Surface(
+                    color = MaterialTheme.colorScheme.surface,
+                    shape = RoundedCornerShape(14.dp),
+                    shadowElevation = 1.dp,
+                    modifier = Modifier
+                        .weight(1f)
+                        .clickable { viewModel.navigateTo(Screen.NearbyRadar) }
+                ) {
+                    Column(
+                        modifier = Modifier.padding(vertical = 12.dp, horizontal = 8.dp),
+                        horizontalAlignment = Alignment.CenterHorizontally
+                    ) {
+                        Icon(Icons.Filled.Radar, contentDescription = null, tint = PlayGreenDark, modifier = Modifier.size(22.dp))
+                        Spacer(modifier = Modifier.height(4.dp))
+                        Text("Radar", fontWeight = FontWeight.Bold, fontSize = 12.sp, color = MaterialTheme.colorScheme.onSurface)
                     }
                 }
             }
@@ -466,6 +528,18 @@ fun FacilityCard(
             .testTag("facility_card_${facility.id}")
     ) {
         Column(modifier = Modifier.padding(14.dp)) {
+            if (facility.imageUrl.isNotBlank()) {
+                AsyncImage(
+                    model = facility.imageUrl,
+                    contentDescription = facility.name,
+                    contentScale = ContentScale.Crop,
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .height(130.dp)
+                        .clip(RoundedCornerShape(12.dp))
+                )
+                Spacer(modifier = Modifier.height(10.dp))
+            }
             Row(
                 modifier = Modifier.fillMaxWidth(),
                 horizontalArrangement = Arrangement.SpaceBetween,

@@ -86,6 +86,7 @@ fun NotificationsScreen(
     val unreadCount by viewModel.unreadNotificationsCount.collectAsState()
     val currentUser by viewModel.currentUser.collectAsState()
     val allPlayers by viewModel.allPlayers.collectAsState()
+    val openGames by viewModel.openGames.collectAsState()
     var selectedFilter by remember { mutableStateOf("ALL") }
     var ratingDialogSessionRef by remember { mutableStateOf<String?>(null) }
 
@@ -103,30 +104,51 @@ fun NotificationsScreen(
         }
     }
 
-    val filteredList = remember(notifications, selectedFilter) {
-        when (selectedFilter) {
-            "UNREAD" -> notifications.filter { !it.isRead }
-            "REQUESTS" -> notifications.filter { it.type in listOf("JOIN_REQUEST", "INVITATION", "APPROVAL", "DECLINE") }
-            "BOOKING" -> notifications.filter { it.type == "BOOKING" }
-            "PAYMENTS" -> notifications.filter { it.type in listOf("PAYMENT", "RATING_REMINDER") }
-            else -> notifications
+    val uid = currentUser?.id ?: ""
+    val incomingNotifications = remember(notifications, uid) {
+        notifications.filter { it.userId == uid }
+    }
+    val outgoingInvitesAndRequests = remember(notifications, uid) {
+        notifications.filter {
+            it.senderId == uid &&
+                it.userId != uid &&
+                it.type in listOf("INVITATION", "JOIN_REQUEST")
         }
     }
 
-    // Group notifications into CampusX sections
-    val groupedSections = remember(filteredList) {
-        val order = listOf("Team Requests & Invites", "Turf Bookings", "Cost Splits & Ratings", "System Updates")
-        val map = filteredList.groupBy { notif ->
-            when (notif.type) {
-                "JOIN_REQUEST", "INVITATION", "APPROVAL", "DECLINE" -> "Team Requests & Invites"
-                "BOOKING" -> "Turf Bookings"
-                "PAYMENT", "RATING_REMINDER" -> "Cost Splits & Ratings"
-                else -> "System Updates"
+    val filteredList = remember(incomingNotifications, outgoingInvitesAndRequests, notifications, selectedFilter) {
+        when (selectedFilter) {
+            "UNREAD" -> incomingNotifications.filter { !it.isRead }
+            "INCOMING" -> incomingNotifications.filter {
+                it.type in listOf("JOIN_REQUEST", "INVITATION") || (currentUser?.role == "OWNER" && it.type == "BOOKING")
             }
+            "SENT" -> outgoingInvitesAndRequests
+            "REQUESTS" -> (incomingNotifications.filter { it.type in listOf("JOIN_REQUEST", "INVITATION", "APPROVAL", "DECLINE") } + outgoingInvitesAndRequests).distinctBy { it.id }
+            "BOOKING" -> incomingNotifications.filter { it.type == "BOOKING" }
+            "PAYMENTS" -> incomingNotifications.filter { it.type in listOf("PAYMENT", "RATING_REMINDER") }
+            else -> incomingNotifications
         }
-        order.mapNotNull { title ->
-            val items = map[title]
-            if (items.isNullOrEmpty()) null else title to items
+    }
+
+    // Group notifications into Instagram-style Activity sections
+    val groupedSections = remember(filteredList, selectedFilter, uid) {
+        if (selectedFilter == "SENT") {
+            if (filteredList.isEmpty()) emptyList() else listOf("Sent Invitations & Requests" to filteredList)
+        } else {
+            val order = listOf("Incoming Requests & Invites", "Activity Updates", "Turf Bookings", "Cost Splits & Ratings", "System Updates")
+            val map = filteredList.groupBy { notif ->
+                when (notif.type) {
+                    "JOIN_REQUEST", "INVITATION" -> "Incoming Requests & Invites"
+                    "APPROVAL", "DECLINE" -> "Activity Updates"
+                    "BOOKING" -> "Turf Bookings"
+                    "PAYMENT", "RATING_REMINDER" -> "Cost Splits & Ratings"
+                    else -> "System Updates"
+                }
+            }
+            order.mapNotNull { title ->
+                val items = map[title]
+                if (items.isNullOrEmpty()) null else title to items
+            }
         }
     }
 
@@ -192,13 +214,18 @@ fun NotificationsScreen(
 
         Spacer(modifier = Modifier.height(12.dp))
 
-        // CampusX Pill Filter Chips
+        // Activity Pill Filter Chips
+        val pendingIncomingCount = incomingNotifications.count {
+            it.requestStatus == "PENDING" && (it.type in listOf("JOIN_REQUEST", "INVITATION") || (currentUser?.role == "OWNER" && it.type == "BOOKING"))
+        }
         val filters = listOf(
             "ALL" to "All",
+            "INCOMING" to if (pendingIncomingCount > 0) "Incoming ($pendingIncomingCount)" else "Incoming",
+            "SENT" to if (outgoingInvitesAndRequests.isNotEmpty()) "Sent (${outgoingInvitesAndRequests.size})" else "Sent",
             "UNREAD" to "Unread",
-            "REQUESTS" to "Requests",
+            "REQUESTS" to "All Requests",
             "BOOKING" to "Bookings",
-            "PAYMENTS" to "Splits & Ratings"
+            "PAYMENTS" to "Ratings"
         )
         Row(
             modifier = Modifier
@@ -301,9 +328,15 @@ fun NotificationsScreen(
                     }
 
                     items(sectionItems, key = { it.id }) { notif ->
+                        val isOutgoing = notif.senderId == uid && notif.userId != uid
+                        val linkedGame = openGames.find { it.id == notif.referenceId }
+                        val recipientDisplayName = allPlayers.find { it.id == notif.userId }?.displayName
                         CampusXNotificationCard(
                             notification = notif,
                             isOwner = currentUser?.role == "OWNER",
+                            isOutgoing = isOutgoing,
+                            recipientName = recipientDisplayName,
+                            gameContextText = linkedGame?.let { "${it.sport} • ${it.date} ${it.startTime} • ${it.confirmedPlayersCount}/${it.maxPlayers} squad" },
                             onCardClick = {
                                 viewModel.markNotificationAsRead(notif.id)
                                 when (notif.type) {
@@ -524,15 +557,20 @@ private fun RatingStarsRow(
 fun CampusXNotificationCard(
     notification: InAppNotificationEntity,
     isOwner: Boolean = false,
+    isOutgoing: Boolean = false,
+    recipientName: String? = null,
+    gameContextText: String? = null,
     onCardClick: () -> Unit,
     onAccept: () -> Unit,
     onDecline: () -> Unit,
     onOpenTeamChat: () -> Unit,
     onRatePlayers: () -> Unit
 ) {
-    val isActionableRequest = (notification.type == "JOIN_REQUEST" && !notification.senderId.isNullOrBlank() && !notification.referenceId.isNullOrBlank()) ||
-        (notification.type == "INVITATION" && !notification.referenceId.isNullOrBlank()) ||
-        (isOwner && notification.type == "BOOKING" && !notification.referenceId.isNullOrBlank())
+    val isActionableRequest = !isOutgoing && (
+        (notification.type == "JOIN_REQUEST" && !notification.senderId.isNullOrBlank() && !notification.referenceId.isNullOrBlank()) ||
+            (notification.type == "INVITATION" && !notification.referenceId.isNullOrBlank()) ||
+            (isOwner && notification.type == "BOOKING" && !notification.referenceId.isNullOrBlank())
+        )
 
     val (icon, iconColor, bgColor) = when (notification.type) {
         "JOIN_REQUEST", "INVITATION" -> Triple(Icons.Filled.PersonAdd, CampusPrimary, CampusPrimaryTint)
@@ -652,11 +690,65 @@ fun CampusXNotificationCard(
                         color = CampusTextMuted,
                         lineHeight = 18.sp
                     )
+
+                    if (!gameContextText.isNullOrBlank()) {
+                        Spacer(modifier = Modifier.height(6.dp))
+                        Surface(
+                            color = CampusPrimaryTint.copy(alpha = 0.6f),
+                            shape = RoundedCornerShape(6.dp)
+                        ) {
+                            Text(
+                                text = gameContextText,
+                                fontSize = 11.sp,
+                                fontWeight = FontWeight.SemiBold,
+                                color = CampusPrimary,
+                                modifier = Modifier.padding(horizontal = 8.dp, vertical = 3.dp)
+                            )
+                        }
+                    }
                 }
             }
 
-            // CampusX Friend-Request-Style Action Bar for Team Approvals & Invites
-            if (isActionableRequest) {
+            if (isOutgoing) {
+                Spacer(modifier = Modifier.height(10.dp))
+                Row(
+                    modifier = Modifier.fillMaxWidth(),
+                    horizontalArrangement = Arrangement.SpaceBetween,
+                    verticalAlignment = Alignment.CenterVertically
+                ) {
+                    val targetLabel = if (!recipientName.isNullOrBlank()) "Sent to $recipientName" else "Sent Invitation"
+                    Text(
+                        text = targetLabel,
+                        fontSize = 11.5.sp,
+                        fontWeight = FontWeight.SemiBold,
+                        color = CampusTextMuted
+                    )
+                    Surface(
+                        color = when (notification.requestStatus) {
+                            "ACCEPTED" -> Color(0xFFDCFCE7)
+                            "DECLINED" -> Color(0xFFFEE2E2)
+                            else -> Color(0xFFFEF3C7)
+                        },
+                        shape = RoundedCornerShape(8.dp)
+                    ) {
+                        Text(
+                            text = when (notification.requestStatus) {
+                                "ACCEPTED" -> "✓ Accepted"
+                                "DECLINED" -> "✕ Declined"
+                                else -> "⏳ Pending"
+                            },
+                            color = when (notification.requestStatus) {
+                                "ACCEPTED" -> PlayGreenDark
+                                "DECLINED" -> Color(0xFF991B1B)
+                                else -> Color(0xFF92400E)
+                            },
+                            fontSize = 11.sp,
+                            fontWeight = FontWeight.Bold,
+                            modifier = Modifier.padding(horizontal = 9.dp, vertical = 4.dp)
+                        )
+                    }
+                }
+            } else if (isActionableRequest) {
                 Spacer(modifier = Modifier.height(10.dp))
                 when (notification.requestStatus) {
                     "PENDING" -> {

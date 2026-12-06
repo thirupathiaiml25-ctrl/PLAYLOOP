@@ -4,11 +4,11 @@ import androidx.compose.foundation.layout.WindowInsets
 import androidx.compose.foundation.layout.navigationBars
 import androidx.compose.foundation.layout.windowInsetsPadding
 import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.automirrored.filled.Chat
 import androidx.compose.material.icons.filled.ConfirmationNumber
-import androidx.compose.material.icons.filled.Groups
 import androidx.compose.material.icons.filled.Home
+import androidx.compose.material.icons.filled.Notifications
 import androidx.compose.material.icons.filled.Person
-import androidx.compose.material.icons.filled.Radar
 import androidx.compose.material.icons.filled.SportsCricket
 import androidx.compose.material.icons.filled.Storefront
 import androidx.compose.material3.Icon
@@ -45,17 +45,14 @@ fun PlayLoopBottomNav(
         listOf(
             NavItem(Screen.OwnerDashboard, "Dashboard", Icons.Filled.Storefront, "nav_owner"),
             NavItem(Screen.ExploreGrounds, "Grounds", Icons.Filled.SportsCricket, "nav_grounds"),
-            NavItem(Screen.FindGames, "Games", Icons.Filled.Groups, "nav_games"),
-            NavItem(Screen.Notifications, "Alerts", Icons.Filled.ConfirmationNumber, "nav_alerts"),
+            NavItem(Screen.Notifications, "Alerts", Icons.Filled.Notifications, "nav_alerts"),
             NavItem(Screen.PlayerProfile, "Profile", Icons.Filled.Person, "nav_profile")
         )
     } else {
         listOf(
             NavItem(Screen.Home, "Home", Icons.Filled.Home, "nav_home"),
-            NavItem(Screen.ExploreGrounds, "Grounds", Icons.Filled.SportsCricket, "nav_grounds"),
-            NavItem(Screen.FindGames, "Games", Icons.Filled.Groups, "nav_games"),
-            NavItem(Screen.NearbyRadar, "Radar", Icons.Filled.Radar, "nav_radar"),
             NavItem(Screen.MyBookings, "Bookings", Icons.Filled.ConfirmationNumber, "nav_bookings"),
+            NavItem(Screen.GameChat, "Chat", Icons.AutoMirrored.Filled.Chat, "nav_chat"),
             NavItem(Screen.PlayerProfile, "Profile", Icons.Filled.Person, "nav_profile")
         )
     }
@@ -84,6 +81,8 @@ fun PlayLoopBottomNav(
                     Text(
                         text = item.label,
                         fontSize = 11.sp,
+                        maxLines = 1,
+                        softWrap = false,
                         fontWeight = if (isSelected) FontWeight.Bold else FontWeight.Normal,
                         color = if (isSelected) PlayGreen else Color(0xFF94A3B8)
                     )

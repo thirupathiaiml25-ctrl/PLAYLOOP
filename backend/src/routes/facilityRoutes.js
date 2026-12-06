@@ -73,8 +73,11 @@ router.put('/:facilityId', async (req, res) => {
       'closeTime',
       'amenities',
       'isIndoor',
+      'rating',
+      'reviewsCount',
       'contactPhone',
-      'imageUrl'
+      'imageUrl',
+      'isActive'
     ];
     for (const key of updatable) {
       if (req.body[key] !== undefined) {
@@ -130,6 +133,39 @@ router.patch('/slots/:slotId/block', async (req, res) => {
   }
 });
 
+// PATCH /api/facilities/slots/:slotId (Owner updates availability and/or custom slot price)
+router.patch('/slots/:slotId', async (req, res) => {
+  try {
+    const slot = await Slot.findOne({ id: req.params.slotId });
+    if (!slot) {
+      return res.status(404).json({ error: 'Slot not found' });
+    }
+    const updates = {};
+    if (req.body.isBlocked !== undefined || req.body.blocked !== undefined) {
+      const nextBlocked = Boolean(req.body.isBlocked !== undefined ? req.body.isBlocked : req.body.blocked);
+      if (nextBlocked && (slot.isBooked || (slot.bookedSports || '').trim().length > 0)) {
+        return res.status(409).json({ error: 'Cannot block a slot that already has active bookings.' });
+      }
+      updates.isBlocked = nextBlocked;
+    }
+    if (req.body.pricePaise !== undefined) {
+      const parsed = Number(req.body.pricePaise);
+      if (!Number.isFinite(parsed) || parsed <= 0) {
+        return res.status(400).json({ error: 'Price must be greater than zero.' });
+      }
+      updates.pricePaise = Math.round(parsed);
+    }
+    const updated = await Slot.findOneAndUpdate(
+      { id: req.params.slotId },
+      { $set: updates },
+      { new: true }
+    );
+    res.json({ success: true, slot: updated.toJSON() });
+  } catch (err) {
+    res.status(500).json({ error: err.message });
+  }
+});
+
 // POST /api/facilities/book (Atomic per-sport double-booking prevention)
 router.post('/book', async (req, res) => {
   try {
@@ -149,6 +185,9 @@ router.post('/book', async (req, res) => {
     const facility = await Facility.findOne({ id: existingSlot.facilityId });
     if (!facility) {
       return res.status(404).json({ error: 'Sports ground not found.' });
+    }
+    if (facility.isActive === false) {
+      return res.status(409).json({ error: 'This ground is currently paused/deactivated by the owner.' });
     }
 
     const facilitySports = (facility.sports || 'Sports')
@@ -328,11 +367,11 @@ router.patch('/bookings/:bookingId/status', async (req, res) => {
 
     booking.status = status;
     await booking.save();
-    if (status === 'CANCELLED') {
+    if (status === 'CANCELLED' || status === 'REJECTED') {
       await releaseSportFromSlot(booking);
     }
 
-    if (status === 'CONFIRMED' || status === 'CANCELLED') {
+    if (status === 'CONFIRMED' || status === 'CANCELLED' || status === 'REJECTED') {
       await InAppNotification.updateMany(
         { referenceId: booking.id, type: 'BOOKING', requestStatus: 'PENDING' },
         { $set: { requestStatus: status === 'CONFIRMED' ? 'ACCEPTED' : 'DECLINED', isRead: true } }
@@ -344,17 +383,21 @@ router.patch('/bookings/:bookingId/status', async (req, res) => {
         ? `Booking Confirmed: ${booking.facilityName}`
         : status === 'COMPLETED'
           ? `Session Completed at ${booking.facilityName} — Rate Players!`
-          : status === 'CANCELLED'
-            ? 'Reservation Cancelled / Declined'
-            : 'Booking Status Updated';
+          : status === 'REJECTED'
+            ? `Booking Declined: ${booking.facilityName}`
+            : status === 'CANCELLED'
+              ? 'Reservation Cancelled'
+              : 'Booking Status Updated';
     const message =
       status === 'CONFIRMED'
         ? `Great news! Your ${booking.sport} booking Ref ${booking.bookingReference} at ${booking.facilityName} (${booking.date}, ${booking.startTime}–${booking.endTime}) is confirmed.`
         : status === 'COMPLETED'
           ? `Your ${booking.sport} session at ${booking.facilityName} (${booking.date}, ${booking.startTime}–${booking.endTime}) is completed. Rate teammates you played with to boost profiles!`
-          : status === 'CANCELLED'
-            ? `Your ${booking.sport} booking Ref ${booking.bookingReference} at ${booking.facilityName} was cancelled by the venue owner.`
-            : `Booking Ref ${booking.bookingReference} is now ${status}.`;
+          : status === 'REJECTED'
+            ? `Your ${booking.sport} booking request Ref ${booking.bookingReference} at ${booking.facilityName} (${booking.date}) was declined by the owner. The slot has been released.`
+            : status === 'CANCELLED'
+              ? `Your ${booking.sport} booking Ref ${booking.bookingReference} at ${booking.facilityName} was cancelled by the venue owner.`
+              : `Booking Ref ${booking.bookingReference} is now ${status}.`;
 
     await InAppNotification.create({
       id: fullId('notif'),

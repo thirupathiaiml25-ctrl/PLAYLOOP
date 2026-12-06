@@ -380,7 +380,7 @@ class PlayLoopRepository(
         val booking = bookingDao.getBookingById(bookingId)
             ?: return@withContext Result.failure(Exception("Booking not found"))
 
-        if (newStatus == "CANCELLED") {
+        if (newStatus == "CANCELLED" || newStatus == "REJECTED") {
             releaseSportFromSlotLocal(booking)
         }
 
@@ -389,12 +389,14 @@ class PlayLoopRepository(
         val title = when (newStatus) {
             "CONFIRMED" -> "Booking Confirmed! ✅"
             "COMPLETED" -> "Slot Session Completed — Rate Players!"
+            "REJECTED" -> "Booking Declined: ${booking.facilityName}"
             "CANCELLED" -> "Reservation Cancelled by Owner"
             else -> "Booking Status Updated"
         }
         val msg = when (newStatus) {
             "CONFIRMED" -> "Your ${booking.sport} reservation (Ref ${booking.bookingReference}) at ${booking.facilityName} on ${booking.date} (${booking.startTime}) is confirmed!"
             "COMPLETED" -> "Your ${booking.sport} session at ${booking.facilityName} (${booking.date}) is completed. Rate your fellow players to boost community profiles!"
+            "REJECTED" -> "Your ${booking.sport} booking Ref ${booking.bookingReference} at ${booking.facilityName} was declined by the owner."
             "CANCELLED" -> "Your booking Ref ${booking.bookingReference} at ${booking.facilityName} was cancelled by the venue owner."
             else -> "Booking Ref ${booking.bookingReference} is now $newStatus."
         }
@@ -420,12 +422,38 @@ class PlayLoopRepository(
         slotDao.getSlotsForFacilityAndDate(facilityId, date)
 
     suspend fun toggleSlotBlock(slotId: String, blocked: Boolean) = withContext(Dispatchers.IO) {
-        val slot = slotDao.getSlotById(slotId)
-        if (slot != null) {
-            slotDao.updateSlot(slot.copy(isBlocked = blocked))
+        updateSlotSettings(slotId = slotId, blocked = blocked, pricePaise = null)
+    }
+
+    suspend fun updateSlotSettings(
+        slotId: String,
+        blocked: Boolean? = null,
+        pricePaise: Long? = null
+    ): Result<Unit> = withContext(Dispatchers.IO) {
+        try {
+            val res = mongoApi.updateSlot(slotId, MongoUpdateSlotRequest(isBlocked = blocked, pricePaise = pricePaise))
+            val updated = res.body()?.slot
+            if (res.isSuccessful && updated != null) {
+                slotDao.updateSlot(updated)
+                return@withContext Result.success(Unit)
+            } else if (!res.isSuccessful) {
+                return@withContext Result.failure(
+                    Exception(parseErrorMessage(res.errorBody()?.string(), "Failed to update slot"))
+                )
+            }
+        } catch (e: IOException) {
+            Log.w("PlayLoopRepo", "updateSlotSettings offline fallback: ${e.message}")
         }
-        runCatching { mongoApi.toggleSlotBlock(slotId, MongoToggleBlockRequest(blocked)) }
-            .onFailure { Log.w("PlayLoopRepo", "Remote toggleSlotBlock skipped: ${it.message}") }
+
+        val slot = slotDao.getSlotById(slotId)
+            ?: return@withContext Result.failure(Exception("Slot not found"))
+        slotDao.updateSlot(
+            slot.copy(
+                isBlocked = blocked ?: slot.isBlocked,
+                pricePaise = pricePaise ?: slot.pricePaise
+            )
+        )
+        Result.success(Unit)
     }
 
     // Atomic Booking with per-sport concurrency check to prevent duplicate bookings for the same sport
@@ -469,6 +497,10 @@ class PlayLoopRepository(
 
         val facility = facilityDao.getFacilitySync(facilityId)
             ?: return@withContext Result.failure(Exception("Facility not found"))
+
+        if (!facility.isActive) {
+            return@withContext Result.failure(Exception("This facility is currently deactivated by the owner."))
+        }
 
         val facilitySports = facility.sports.split(",").map { it.trim() }.filter { it.isNotEmpty() }
         val chosenSport = sport.trim().ifBlank { facilitySports.firstOrNull() ?: "Sports" }
@@ -604,6 +636,8 @@ class PlayLoopRepository(
 
     // Games
     fun getAllOpenGames(): Flow<List<GameEntity>> = gameDao.getAllOpenGames()
+    fun getAllGameMembersFlow(): Flow<List<GameMemberEntity>> = gameDao.getAllGameMembers()
+    fun getAllChatMessagesFlow(): Flow<List<ChatMessageEntity>> = chatDao.getAllChatMessages()
     fun getGameFlow(id: String): Flow<GameEntity?> = gameDao.getGameById(id)
     suspend fun getGameSync(id: String): GameEntity? = gameDao.getGameSync(id)
     fun getGameMembers(gameId: String): Flow<List<GameMemberEntity>> = gameDao.getGameMembers(gameId)
@@ -980,6 +1014,7 @@ class PlayLoopRepository(
                 )
             )
             if (res.isSuccessful) {
+                if (inviterId.isNotBlank()) syncFromMongo(inviterId)
                 return@withContext Result.success(Unit)
             } else {
                 return@withContext Result.failure(

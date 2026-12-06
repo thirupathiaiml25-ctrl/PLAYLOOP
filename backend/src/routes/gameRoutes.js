@@ -127,20 +127,59 @@ router.post('/', async (req, res) => {
 router.post('/invite', async (req, res) => {
   try {
     const { gameId, targetUserId, inviterName, inviterId = '' } = req.body;
+    if (!gameId || !targetUserId) {
+      return res.status(400).json({ error: 'Game ID and target player are required.' });
+    }
     const game = await Game.findOne({ id: gameId });
     if (!game) {
       return res.status(404).json({ error: 'Game not found' });
     }
+    if (game.status === 'COMPLETED' || game.status === 'CANCELLED') {
+      return res.status(409).json({ error: 'Cannot invite players to a closed or completed match.' });
+    }
+    if (game.status === 'FULL' || game.openPositions <= 0) {
+      return res.status(409).json({ error: 'Match roster is already full.' });
+    }
+    const actualSenderId = inviterId || game.creatorId;
+    if (targetUserId === actualSenderId) {
+      return res.status(400).json({ error: 'You cannot invite yourself to a game.' });
+    }
 
+    const targetUser = await User.findOne({ id: targetUserId });
+    if (!targetUser) {
+      return res.status(404).json({ error: 'Player not found.' });
+    }
+
+    const existingMember = await GameMember.findOne({ gameId, userId: targetUserId });
+    if (existingMember) {
+      if (existingMember.requestStatus === 'ACCEPTED') {
+        return res.status(409).json({ error: `${targetUser.displayName} is already in this squad.` });
+      }
+      if (existingMember.requestStatus === 'PENDING') {
+        return res.status(409).json({ error: `${targetUser.displayName} already requested to join this match.` });
+      }
+    }
+
+    const duplicateInvite = await InAppNotification.findOne({
+      userId: targetUserId,
+      type: 'INVITATION',
+      referenceId: gameId,
+      requestStatus: 'PENDING'
+    });
+    if (duplicateInvite) {
+      return res.status(409).json({ error: `An invitation is already pending for ${targetUser.displayName}.` });
+    }
+
+    const actualSenderName = inviterName || game.creatorName || 'Team Captain';
     const notification = await InAppNotification.create({
       id: fullId('notif'),
       userId: targetUserId,
-      title: 'Game Invitation! ⚽',
-      message: `${inviterName} invited you to join '${game.title}' at ${game.facilityName} on ${game.date} (${game.startTime}).`,
+      title: `Match Invite • ${game.sport}`,
+      message: `${actualSenderName} invited you to '${game.title}' (${game.sport}) at ${game.facilityName} on ${game.date} (${game.startTime}–${game.endTime}). ${game.openPositions} spot${game.openPositions === 1 ? '' : 's'} left.`,
       type: 'INVITATION',
       referenceId: gameId,
-      senderId: inviterId,
-      senderName: inviterName,
+      senderId: actualSenderId,
+      senderName: actualSenderName,
       requestStatus: 'PENDING'
     });
 
@@ -400,11 +439,12 @@ router.post('/invitations/:notificationId/respond', async (req, res) => {
       const splitCostPaise = await recalculateCostSplits(gameId, game.totalCostPaise);
       await InAppNotification.updateOne({ id: notificationId }, { $set: { requestStatus: 'ACCEPTED', isRead: true } });
 
+      const recipientId = notif?.senderId || game.creatorId;
       await InAppNotification.create({
         id: fullId('notif'),
-        userId: game.creatorId,
-        title: 'Player Joined!',
-        message: `${userName} accepted your invite and joined '${game.title}'!`,
+        userId: recipientId,
+        title: `Invite Accepted • ${game.sport}`,
+        message: `${userName} accepted your invite and joined '${game.title}' (${game.date}, ${game.startTime}).`,
         type: 'APPROVAL',
         referenceId: gameId,
         senderId: userId,
@@ -422,6 +462,20 @@ router.post('/invitations/:notificationId/respond', async (req, res) => {
       });
     } else {
       await InAppNotification.updateOne({ id: notificationId }, { $set: { requestStatus: 'DECLINED', isRead: true } });
+      const recipientId = notif?.senderId || game.creatorId;
+      if (recipientId && recipientId !== userId) {
+        await InAppNotification.create({
+          id: fullId('notif'),
+          userId: recipientId,
+          title: `Invite Declined • ${game.sport}`,
+          message: `${userName} declined your invitation to '${game.title}' (${game.date}, ${game.startTime}).`,
+          type: 'DECLINE',
+          referenceId: gameId,
+          senderId: userId,
+          senderName: userName,
+          requestStatus: 'DECLINED'
+        });
+      }
     }
 
     res.json({ success: true });

@@ -50,7 +50,8 @@ data class FacilityEntity(
     val rating: Float = 4.7f,
     val reviewsCount: Int = 38,
     val contactPhone: String = "+91 98765 43210",
-    val imageUrl: String = ""
+    val imageUrl: String = "",
+    val isActive: Boolean = true
 )
 
 @Entity(tableName = "slots")

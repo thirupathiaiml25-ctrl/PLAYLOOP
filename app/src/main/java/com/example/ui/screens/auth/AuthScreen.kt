@@ -1,6 +1,10 @@
 package com.example.ui.screens.auth
 
+import androidx.compose.animation.AnimatedContent
 import androidx.compose.animation.AnimatedVisibility
+import androidx.compose.animation.fadeIn
+import androidx.compose.animation.fadeOut
+import androidx.compose.animation.togetherWith
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.background
@@ -122,10 +126,8 @@ fun AuthScreen(
     val enteredOtp by viewModel.enteredOtp.collectAsState()
     val isOtpSent by viewModel.isOtpSent.collectAsState()
     val otpSuccessMessage by viewModel.otpSuccessMessage.collectAsState()
-
-    // CampusX-style Social Modal
-    var showSocialComingSoon by remember { mutableStateOf(false) }
-    var comingSoonProvider by remember { mutableStateOf("Google") }
+    val otpCountdown by viewModel.otpCountdown.collectAsState()
+    val isUsernameAvailable by viewModel.isUsernameAvailable.collectAsState()
 
     val scrollState = rememberScrollState()
 
@@ -278,243 +280,332 @@ fun AuthScreen(
                         .fillMaxWidth()
                         .padding(20.dp)
                 ) {
-                    if (authTab == AuthTab.SIGN_UP) {
-                        // Role Selection: Player vs Facility Owner
-                        Text(
-                            text = "I AM A...",
-                            fontSize = 11.sp,
-                            fontWeight = FontWeight.Bold,
-                            color = CampusTextMuted,
-                            letterSpacing = 1.sp
-                        )
-                        Spacer(modifier = Modifier.height(8.dp))
+                    AnimatedContent(
+                        targetState = authTab,
+                        transitionSpec = { fadeIn() togetherWith fadeOut() },
+                        label = "AuthTabTransition"
+                    ) { activeTab ->
+                        Column(modifier = Modifier.fillMaxWidth()) {
+                            if (activeTab == AuthTab.SIGN_UP) {
+                                // Role Selection: Player vs Facility Owner
+                                Text(
+                                    text = "CHOOSE ACCOUNT TYPE",
+                                    fontSize = 11.sp,
+                                    fontWeight = FontWeight.Bold,
+                                    color = CampusTextMuted,
+                                    letterSpacing = 1.sp
+                                )
+                                Spacer(modifier = Modifier.height(8.dp))
 
-                        Row(
-                            modifier = Modifier.fillMaxWidth(),
-                            horizontalArrangement = Arrangement.spacedBy(10.dp)
-                        ) {
-                            val isPlayer = role == "PLAYER"
-                            Surface(
-                                modifier = Modifier
-                                    .weight(1f)
-                                    .clickable { viewModel.updateAuthRole("PLAYER") }
-                                    .testTag("role_player_card"),
-                                shape = RoundedCornerShape(12.dp),
-                                color = if (isPlayer) CampusPrimaryTint else CampusBackground,
-                                border = BorderStroke(1.5.dp, if (isPlayer) CampusPrimary else CampusBorder)
-                            ) {
                                 Row(
-                                    modifier = Modifier.padding(horizontal = 12.dp, vertical = 10.dp),
-                                    verticalAlignment = Alignment.CenterVertically
+                                    modifier = Modifier.fillMaxWidth(),
+                                    horizontalArrangement = Arrangement.spacedBy(10.dp)
                                 ) {
-                                    Icon(
-                                        Icons.Filled.Person,
-                                        contentDescription = null,
-                                        tint = if (isPlayer) CampusPrimary else CampusTextMuted,
-                                        modifier = Modifier.size(20.dp)
-                                    )
-                                    Spacer(modifier = Modifier.width(6.dp))
-                                    Text(
-                                        text = "Player",
-                                        fontWeight = FontWeight.Bold,
-                                        fontSize = 13.sp,
-                                        color = if (isPlayer) CampusPrimary else CampusInk
-                                    )
-                                }
-                            }
-
-                            val isOwner = role == "OWNER"
-                            Surface(
-                                modifier = Modifier
-                                    .weight(1f)
-                                    .clickable { viewModel.updateAuthRole("OWNER") }
-                                    .testTag("role_owner_card"),
-                                shape = RoundedCornerShape(12.dp),
-                                color = if (isOwner) CampusPrimaryTint else CampusBackground,
-                                border = BorderStroke(1.5.dp, if (isOwner) CampusPrimary else CampusBorder)
-                            ) {
-                                Row(
-                                    modifier = Modifier.padding(horizontal = 12.dp, vertical = 10.dp),
-                                    verticalAlignment = Alignment.CenterVertically
-                                ) {
-                                    Icon(
-                                        Icons.Filled.Storefront,
-                                        contentDescription = null,
-                                        tint = if (isOwner) CampusPrimary else CampusTextMuted,
-                                        modifier = Modifier.size(20.dp)
-                                    )
-                                    Spacer(modifier = Modifier.width(6.dp))
-                                    Text(
-                                        text = "Turf Owner",
-                                        fontWeight = FontWeight.Bold,
-                                        fontSize = 13.sp,
-                                        color = if (isOwner) CampusPrimary else CampusInk
-                                    )
-                                }
-                            }
-                        }
-
-                        Spacer(modifier = Modifier.height(14.dp))
-
-                        // Full Name
-                        CampusInputField(
-                            value = displayName,
-                            onValueChange = { viewModel.updateAuthDisplayName(it) },
-                            label = "Full Name",
-                            placeholder = "Alex Chen",
-                            leadingIcon = Icons.Filled.Person,
-                            testTag = "input_display_name"
-                        )
-
-                        Spacer(modifier = Modifier.height(12.dp))
-
-                        // Unique Username
-                        CampusInputField(
-                            value = username,
-                            onValueChange = { viewModel.updateAuthUsername(it) },
-                            label = "Unique Username",
-                            placeholder = "alex_striker",
-                            leadingIcon = Icons.Filled.AlternateEmail,
-                            testTag = "input_username"
-                        )
-
-                        // Suggested Usernames
-                        if (suggestedUsernames.isNotEmpty()) {
-                            Spacer(modifier = Modifier.height(6.dp))
-                            Row(
-                                modifier = Modifier.fillMaxWidth(),
-                                horizontalArrangement = Arrangement.spacedBy(6.dp)
-                            ) {
-                                suggestedUsernames.take(3).forEach { suggestion ->
+                                    val isPlayer = role == "PLAYER"
                                     Surface(
-                                        shape = RoundedCornerShape(8.dp),
-                                        color = CampusPrimaryTint,
-                                        modifier = Modifier.clickable { viewModel.updateAuthUsername(suggestion) }
+                                        modifier = Modifier
+                                            .weight(1f)
+                                            .clickable { viewModel.updateAuthRole("PLAYER") }
+                                            .testTag("role_player_card"),
+                                        shape = RoundedCornerShape(12.dp),
+                                        color = if (isPlayer) CampusPrimaryTint else CampusBackground,
+                                        border = BorderStroke(1.5.dp, if (isPlayer) CampusPrimary else CampusBorder)
                                     ) {
+                                        Row(
+                                            modifier = Modifier.padding(horizontal = 12.dp, vertical = 11.dp),
+                                            verticalAlignment = Alignment.CenterVertically
+                                        ) {
+                                            Icon(
+                                                Icons.Filled.Person,
+                                                contentDescription = null,
+                                                tint = if (isPlayer) CampusPrimary else CampusTextMuted,
+                                                modifier = Modifier.size(19.dp)
+                                            )
+                                            Spacer(modifier = Modifier.width(6.dp))
+                                            Column {
+                                                Text(
+                                                    text = "Player",
+                                                    fontWeight = FontWeight.Bold,
+                                                    fontSize = 13.sp,
+                                                    color = if (isPlayer) CampusPrimary else CampusInk
+                                                )
+                                                Text(
+                                                    text = "Book & play",
+                                                    fontSize = 10.sp,
+                                                    color = CampusTextMuted
+                                                )
+                                            }
+                                        }
+                                    }
+
+                                    val isOwner = role == "OWNER"
+                                    Surface(
+                                        modifier = Modifier
+                                            .weight(1f)
+                                            .clickable { viewModel.updateAuthRole("OWNER") }
+                                            .testTag("role_owner_card"),
+                                        shape = RoundedCornerShape(12.dp),
+                                        color = if (isOwner) CampusPrimaryTint else CampusBackground,
+                                        border = BorderStroke(1.5.dp, if (isOwner) CampusPrimary else CampusBorder)
+                                    ) {
+                                        Row(
+                                            modifier = Modifier.padding(horizontal = 12.dp, vertical = 11.dp),
+                                            verticalAlignment = Alignment.CenterVertically
+                                        ) {
+                                            Icon(
+                                                Icons.Filled.Storefront,
+                                                contentDescription = null,
+                                                tint = if (isOwner) CampusPrimary else CampusTextMuted,
+                                                modifier = Modifier.size(19.dp)
+                                            )
+                                            Spacer(modifier = Modifier.width(6.dp))
+                                            Column {
+                                                Text(
+                                                    text = "Turf Owner",
+                                                    fontWeight = FontWeight.Bold,
+                                                    fontSize = 13.sp,
+                                                    color = if (isOwner) CampusPrimary else CampusInk
+                                                )
+                                                Text(
+                                                    text = "Manage arena",
+                                                    fontSize = 10.sp,
+                                                    color = CampusTextMuted
+                                                )
+                                            }
+                                        }
+                                    }
+                                }
+
+                                Spacer(modifier = Modifier.height(14.dp))
+
+                                // Full Name
+                                CampusInputField(
+                                    value = displayName,
+                                    onValueChange = { viewModel.updateAuthDisplayName(it) },
+                                    label = "Full Name",
+                                    placeholder = "Alex Chen",
+                                    leadingIcon = Icons.Filled.Person,
+                                    testTag = "input_display_name"
+                                )
+
+                                Spacer(modifier = Modifier.height(12.dp))
+
+                                // Unique Username
+                                CampusInputField(
+                                    value = username,
+                                    onValueChange = { viewModel.updateAuthUsername(it) },
+                                    label = "Username",
+                                    placeholder = "alex_striker",
+                                    leadingIcon = Icons.Filled.AlternateEmail,
+                                    testTag = "input_username"
+                                )
+
+                                if (username.length >= 3 && isUsernameAvailable != null) {
+                                    Spacer(modifier = Modifier.height(4.dp))
+                                    Text(
+                                        text = if (isUsernameAvailable == true) "✓ @$username is available" else "✕ @$username is already taken",
+                                        fontSize = 11.sp,
+                                        fontWeight = FontWeight.SemiBold,
+                                        color = if (isUsernameAvailable == true) Color(0xFF047857) else Color(0xFFEF4444)
+                                    )
+                                }
+
+                                // Suggested Usernames
+                                if (suggestedUsernames.isNotEmpty()) {
+                                    Spacer(modifier = Modifier.height(6.dp))
+                                    Row(
+                                        modifier = Modifier.fillMaxWidth(),
+                                        horizontalArrangement = Arrangement.spacedBy(6.dp)
+                                    ) {
+                                        suggestedUsernames.take(3).forEach { suggestion ->
+                                            Surface(
+                                                shape = RoundedCornerShape(8.dp),
+                                                color = CampusPrimaryTint,
+                                                modifier = Modifier.clickable { viewModel.selectSuggestedUsername(suggestion) }
+                                            ) {
+                                                Text(
+                                                    text = "@$suggestion",
+                                                    color = CampusPrimary,
+                                                    fontSize = 11.sp,
+                                                    fontWeight = FontWeight.SemiBold,
+                                                    modifier = Modifier.padding(horizontal = 8.dp, vertical = 4.dp)
+                                                )
+                                            }
+                                        }
+                                    }
+                                }
+
+                                Spacer(modifier = Modifier.height(12.dp))
+                            }
+
+                            // Email / Identity Field
+                            CampusInputField(
+                                value = email,
+                                onValueChange = { viewModel.updateAuthEmail(it) },
+                                label = if (activeTab == AuthTab.SIGN_IN) "Username or Email" else "Email Address",
+                                placeholder = if (activeTab == AuthTab.SIGN_IN) "username or you@example.com" else "you@example.com",
+                                leadingIcon = Icons.Filled.Email,
+                                keyboardType = KeyboardType.Email,
+                                testTag = "input_email"
+                            )
+
+                            Spacer(modifier = Modifier.height(12.dp))
+
+                            if (activeTab == AuthTab.SIGN_UP || !isOtpMode) {
+                                // Password Field
+                                CampusInputField(
+                                    value = password,
+                                    onValueChange = { viewModel.updateAuthPassword(it) },
+                                    label = "Password",
+                                    placeholder = "Minimum 6 characters",
+                                    leadingIcon = Icons.Filled.Lock,
+                                    isPassword = true,
+                                    isPasswordVisible = isPasswordVisible,
+                                    onTogglePasswordVisibility = { viewModel.togglePasswordVisibility() },
+                                    keyboardType = KeyboardType.Password,
+                                    testTag = "input_password"
+                                )
+
+                                if (activeTab == AuthTab.SIGN_IN) {
+                                    Spacer(modifier = Modifier.height(6.dp))
+                                    Text(
+                                        text = "Forgot password?",
+                                        color = CampusPrimary,
+                                        fontSize = 12.sp,
+                                        fontWeight = FontWeight.SemiBold,
+                                        modifier = Modifier
+                                            .align(Alignment.End)
+                                            .clickable { viewModel.setShowResetPasswordDialog(true) }
+                                            .padding(vertical = 2.dp)
+                                            .testTag("btn_forgot_password")
+                                    )
+                                } else {
+                                    Spacer(modifier = Modifier.height(12.dp))
+                                    // Confirm Password
+                                    CampusInputField(
+                                        value = confirmPassword,
+                                        onValueChange = { viewModel.updateAuthConfirmPassword(it) },
+                                        label = "Confirm Password",
+                                        placeholder = "Re-enter password",
+                                        leadingIcon = Icons.Filled.Lock,
+                                        isPassword = true,
+                                        isPasswordVisible = isPasswordVisible,
+                                        onTogglePasswordVisibility = { viewModel.togglePasswordVisibility() },
+                                        keyboardType = KeyboardType.Password,
+                                        testTag = "input_confirm_password"
+                                    )
+                                    if (confirmPassword.isNotEmpty() && password != confirmPassword) {
+                                        Spacer(modifier = Modifier.height(4.dp))
                                         Text(
-                                            text = "@$suggestion",
-                                            color = CampusPrimary,
+                                            text = "Passwords do not match yet",
+                                            color = Color(0xFFEF4444),
                                             fontSize = 11.sp,
-                                            fontWeight = FontWeight.SemiBold,
-                                            modifier = Modifier.padding(horizontal = 8.dp, vertical = 4.dp)
+                                            fontWeight = FontWeight.Medium
                                         )
                                     }
                                 }
                             }
                         }
-
-                        Spacer(modifier = Modifier.height(12.dp))
                     }
 
-                    // Email / Identity Field
-                    CampusInputField(
-                        value = email,
-                        onValueChange = { viewModel.updateAuthEmail(it) },
-                        label = if (authTab == AuthTab.SIGN_IN) "Email / Username" else "Email Address",
-                        placeholder = "you@example.com",
-                        leadingIcon = Icons.Filled.Email,
-                        keyboardType = KeyboardType.Email,
-                        testTag = "input_email"
-                    )
+                    AnimatedVisibility(
+                        visible = (authTab == AuthTab.SIGN_UP && isOtpSent) || (authTab == AuthTab.SIGN_IN && isOtpMode && isOtpSent)
+                    ) {
+                        Column(modifier = Modifier.fillMaxWidth()) {
+                            Spacer(modifier = Modifier.height(14.dp))
+                            Surface(
+                                color = CampusSurfaceLavender,
+                                shape = RoundedCornerShape(14.dp),
+                                border = BorderStroke(1.dp, CampusBorder),
+                                modifier = Modifier.fillMaxWidth()
+                            ) {
+                                Column(modifier = Modifier.padding(12.dp)) {
+                                    Row(
+                                        modifier = Modifier.fillMaxWidth(),
+                                        horizontalArrangement = Arrangement.SpaceBetween,
+                                        verticalAlignment = Alignment.CenterVertically
+                                    ) {
+                                        Row(verticalAlignment = Alignment.CenterVertically) {
+                                            Icon(Icons.Filled.MarkEmailRead, contentDescription = null, tint = CampusPrimary, modifier = Modifier.size(16.dp))
+                                            Spacer(modifier = Modifier.width(6.dp))
+                                            Text(
+                                                text = "Enter 6-Digit Email Code",
+                                                fontSize = 12.sp,
+                                                fontWeight = FontWeight.Bold,
+                                                color = CampusInk
+                                            )
+                                        }
+                                        TextButton(
+                                            onClick = {
+                                                if (authTab == AuthTab.SIGN_UP) viewModel.sendSignupVerificationOtp()
+                                                else viewModel.sendBrevoLoginOtp()
+                                            },
+                                            enabled = otpCountdown <= 0 && !isLoading
+                                        ) {
+                                            Text(
+                                                text = if (otpCountdown > 0) "Resend (${otpCountdown}s)" else "Resend Code",
+                                                fontSize = 11.sp,
+                                                fontWeight = FontWeight.Bold,
+                                                color = if (otpCountdown > 0) CampusTextMuted else CampusPrimary
+                                            )
+                                        }
+                                    }
+                                    OutlinedTextField(
+                                        value = enteredOtp,
+                                        onValueChange = { if (it.length <= 6) viewModel.updateEnteredOtp(it) },
+                                        placeholder = { Text("123456", color = CampusTextMuted) },
+                                        modifier = Modifier.fillMaxWidth().testTag("input_otp"),
+                                        shape = RoundedCornerShape(12.dp),
+                                        singleLine = true,
+                                        keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Number),
+                                        colors = OutlinedTextFieldDefaults.colors(
+                                            focusedBorderColor = CampusPrimary,
+                                            unfocusedBorderColor = CampusBorder,
+                                            focusedTextColor = CampusInk,
+                                            unfocusedTextColor = CampusInk,
+                                            focusedContainerColor = Color.White,
+                                            unfocusedContainerColor = Color.White
+                                        )
+                                    )
+                                    if (otpSuccessMessage != null) {
+                                        Text(
+                                            text = otpSuccessMessage ?: "",
+                                            color = Color(0xFF047857),
+                                            fontSize = 11.sp,
+                                            fontWeight = FontWeight.Medium,
+                                            modifier = Modifier.padding(top = 6.dp)
+                                        )
+                                    }
+                                }
+                            }
+                        }
+                    }
 
-                    Spacer(modifier = Modifier.height(12.dp))
-
-                    if (authTab == AuthTab.SIGN_UP || !isOtpMode) {
-                        // Password Field
-                        CampusInputField(
-                            value = password,
-                            onValueChange = { viewModel.updateAuthPassword(it) },
-                            label = "Password",
-                            placeholder = "••••••••",
-                            leadingIcon = Icons.Filled.Lock,
-                            isPassword = true,
-                            isPasswordVisible = isPasswordVisible,
-                            onTogglePasswordVisibility = { viewModel.togglePasswordVisibility() },
-                            keyboardType = KeyboardType.Password,
-                            testTag = "input_password"
-                        )
-
-                        if (authTab == AuthTab.SIGN_IN) {
-                            Spacer(modifier = Modifier.height(6.dp))
-                            Text(
-                                text = "Forgot Password?",
-                                color = CampusPrimary,
-                                fontSize = 12.sp,
-                                fontWeight = FontWeight.SemiBold,
-                                modifier = Modifier
-                                    .align(Alignment.End)
-                                    .clickable { viewModel.setShowResetPasswordDialog(true) }
-                                    .testTag("btn_forgot_password")
-                            )
-                        } else {
+                    // Error Banner
+                    AnimatedVisibility(visible = authError != null) {
+                        Column(modifier = Modifier.fillMaxWidth()) {
                             Spacer(modifier = Modifier.height(12.dp))
-                            // Confirm Password
-                            CampusInputField(
-                                value = confirmPassword,
-                                onValueChange = { viewModel.updateAuthConfirmPassword(it) },
-                                label = "Confirm Password",
-                                placeholder = "••••••••",
-                                leadingIcon = Icons.Filled.Lock,
-                                isPassword = true,
-                                isPasswordVisible = isPasswordVisible,
-                                onTogglePasswordVisibility = { viewModel.togglePasswordVisibility() },
-                                keyboardType = KeyboardType.Password,
-                                testTag = "input_confirm_password"
-                            )
+                            Surface(
+                                color = Color(0xFFFEE2E2),
+                                shape = RoundedCornerShape(10.dp),
+                                border = BorderStroke(1.dp, Color(0xFFFCA5A5)),
+                                modifier = Modifier.fillMaxWidth()
+                            ) {
+                                Text(
+                                    text = authError ?: "",
+                                    color = Color(0xFF991B1B),
+                                    fontSize = 12.sp,
+                                    fontWeight = FontWeight.SemiBold,
+                                    textAlign = TextAlign.Center,
+                                    modifier = Modifier.padding(horizontal = 12.dp, vertical = 9.dp)
+                                )
+                            }
                         }
-                    }
-
-                    if ((authTab == AuthTab.SIGN_UP && isOtpSent) || (authTab == AuthTab.SIGN_IN && isOtpMode && isOtpSent)) {
-                        Spacer(modifier = Modifier.height(12.dp))
-                        // OTP Mode Fields
-                        Text(
-                            text = "Enter 6-Digit Email Verification Code",
-                            fontSize = 12.sp,
-                            fontWeight = FontWeight.Bold,
-                            color = CampusInk
-                        )
-                        Spacer(modifier = Modifier.height(6.dp))
-                        OutlinedTextField(
-                            value = enteredOtp,
-                            onValueChange = { if (it.length <= 6) viewModel.updateEnteredOtp(it) },
-                            placeholder = { Text("123456", color = CampusTextMuted) },
-                            modifier = Modifier.fillMaxWidth().testTag("input_otp"),
-                            shape = RoundedCornerShape(12.dp),
-                            singleLine = true,
-                            keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Number),
-                            colors = OutlinedTextFieldDefaults.colors(
-                                focusedBorderColor = CampusPrimary,
-                                unfocusedBorderColor = CampusBorder,
-                                focusedTextColor = CampusInk,
-                                unfocusedTextColor = CampusInk
-                            )
-                        )
-                        if (otpSuccessMessage != null) {
-                            Text(
-                                text = otpSuccessMessage ?: "",
-                                color = PlayGreen,
-                                fontSize = 11.sp,
-                                modifier = Modifier.padding(top = 4.dp)
-                            )
-                        }
-                    }
-
-                    // Error message
-                    if (authError != null) {
-                        Spacer(modifier = Modifier.height(10.dp))
-                        Text(
-                            text = authError ?: "",
-                            color = Color(0xFFEF4444),
-                            fontSize = 12.sp,
-                            fontWeight = FontWeight.Medium,
-                            textAlign = TextAlign.Center,
-                            modifier = Modifier.fillMaxWidth()
-                        )
                     }
 
                     Spacer(modifier = Modifier.height(18.dp))
 
-                    // Primary Action Button (CampusX Purple)
+                    // Primary Action Button
                     Button(
                         onClick = {
                             if (authTab == AuthTab.SIGN_UP) {
@@ -544,13 +635,15 @@ fun AuthScreen(
                                 modifier = Modifier.size(20.dp),
                                 strokeWidth = 2.dp
                             )
+                            Spacer(modifier = Modifier.width(8.dp))
+                            Text("Please wait...", fontSize = 14.sp, fontWeight = FontWeight.SemiBold)
                         } else {
                             val btnText = when {
                                 authTab == AuthTab.SIGN_UP && !isOtpSent -> "Send Verification Code"
                                 authTab == AuthTab.SIGN_UP && isOtpSent -> "Verify Email & Create Account"
-                                isOtpMode && !isOtpSent -> "Send Email OTP"
+                                isOtpMode && !isOtpSent -> "Send Login Code"
                                 isOtpMode && isOtpSent -> "Verify & Login"
-                                else -> "Login"
+                                else -> "Log In"
                             }
                             Text(
                                 text = btnText,
@@ -565,7 +658,7 @@ fun AuthScreen(
             if (authTab == AuthTab.SIGN_IN) {
                 Spacer(modifier = Modifier.height(18.dp))
 
-                // 5. "or continue with" Divider (CampusX style)
+                // Divider
                 Row(
                     modifier = Modifier.fillMaxWidth(),
                     verticalAlignment = Alignment.CenterVertically,
@@ -573,8 +666,9 @@ fun AuthScreen(
                 ) {
                     HorizontalDivider(modifier = Modifier.weight(1f), color = CampusBorder)
                     Text(
-                        text = "or continue with",
-                        fontSize = 12.sp,
+                        text = "OR",
+                        fontSize = 11.sp,
+                        fontWeight = FontWeight.Bold,
                         color = CampusTextMuted
                     )
                     HorizontalDivider(modifier = Modifier.weight(1f), color = CampusBorder)
@@ -582,30 +676,14 @@ fun AuthScreen(
 
                 Spacer(modifier = Modifier.height(14.dp))
 
-                // 6. Android Fast Login & Social Row
-                Row(
-                    modifier = Modifier.fillMaxWidth(),
-                    horizontalArrangement = Arrangement.spacedBy(10.dp)
-                ) {
-                    CampusSocialButton(
-                        label = "Google",
-                        letter = "G",
-                        accentColor = Color(0xFFDB4437),
-                        onClick = {
-                            comingSoonProvider = "Google Sign-In"
-                            showSocialComingSoon = true
-                        },
-                        modifier = Modifier.weight(1f)
-                    )
-
-                    CampusSocialButton(
-                        label = if (isOtpMode) "Password Login" else "Fast Email OTP",
-                        letter = "✉",
-                        accentColor = CampusPrimary,
-                        onClick = { viewModel.toggleOtpLoginMode(!isOtpMode) },
-                        modifier = Modifier.weight(1f)
-                    )
-                }
+                // Fast Email OTP / Password Switch Button
+                CampusSocialButton(
+                    label = if (isOtpMode) "Log in with Username & Password" else "Log in with Fast Email OTP",
+                    letter = if (isOtpMode) "🔑" else "✉",
+                    accentColor = CampusPrimary,
+                    onClick = { viewModel.toggleOtpLoginMode(!isOtpMode) },
+                    modifier = Modifier.fillMaxWidth()
+                )
             }
 
             Spacer(modifier = Modifier.height(22.dp))
@@ -624,7 +702,7 @@ fun AuthScreen(
                     color = CampusTextMuted
                 )
                 Text(
-                    text = if (authTab == AuthTab.SIGN_IN) "Sign Up" else "Login",
+                    text = if (authTab == AuthTab.SIGN_IN) "Sign Up" else "Log In",
                     fontSize = 13.sp,
                     fontWeight = FontWeight.Bold,
                     color = CampusPrimary,
@@ -640,68 +718,27 @@ fun AuthScreen(
         }
     }
 
-    // CampusX-style "Coming Soon" Modal Dialog
-    if (showSocialComingSoon) {
-        AlertDialog(
-            onDismissRequest = { showSocialComingSoon = false },
-            confirmButton = {
-                Button(
-                    onClick = { showSocialComingSoon = false },
-                    colors = ButtonDefaults.buttonColors(containerColor = CampusPrimary),
-                    shape = RoundedCornerShape(10.dp)
-                ) {
-                    Text("Got it")
-                }
-            },
-            icon = {
-                Surface(
-                    shape = CircleShape,
-                    color = CampusPrimaryTint,
-                    modifier = Modifier.size(54.dp)
-                ) {
-                    Box(contentAlignment = Alignment.Center) {
-                        Icon(
-                            imageVector = Icons.Filled.Build,
-                            contentDescription = null,
-                            tint = CampusPrimary,
-                            modifier = Modifier.size(28.dp)
-                        )
-                    }
-                }
-            },
-            title = {
-                Text(
-                    text = "Coming Soon!",
-                    fontWeight = FontWeight.Bold,
-                    fontSize = 18.sp,
-                    textAlign = TextAlign.Center
-                )
-            },
-            text = {
-                Text(
-                    text = "$comingSoonProvider login is currently under development. Please use your Email and Password or Email OTP for instant access.",
-                    fontSize = 13.sp,
-                    color = CampusTextMuted,
-                    textAlign = TextAlign.Center
-                )
-            },
-            containerColor = Color.White,
-            shape = RoundedCornerShape(20.dp)
-        )
-    }
-
     // Reset Password Dialog
     if (showResetDialog) {
         var resetEmail by remember { mutableStateOf(email) }
         var resetNewPassword by remember { mutableStateOf("") }
+        var resetShowPass by remember { mutableStateOf(false) }
+        var resetLocalError by remember { mutableStateOf<String?>(null) }
         AlertDialog(
             onDismissRequest = { viewModel.setShowResetPasswordDialog(false) },
             confirmButton = {
                 Button(
-                    onClick = { viewModel.resetPassword(resetEmail, resetNewPassword) },
-                    colors = ButtonDefaults.buttonColors(containerColor = CampusPrimary)
+                    onClick = {
+                        when {
+                            !resetEmail.trim().contains("@") -> resetLocalError = "Enter your registered email address."
+                            resetNewPassword.length < 6 -> resetLocalError = "Password must be at least 6 characters."
+                            else -> viewModel.resetPassword(resetEmail, resetNewPassword)
+                        }
+                    },
+                    colors = ButtonDefaults.buttonColors(containerColor = CampusPrimary),
+                    shape = RoundedCornerShape(10.dp)
                 ) {
-                    Text("Update Password")
+                    Text("Update Password", fontWeight = FontWeight.Bold)
                 }
             },
             dismissButton = {
@@ -709,31 +746,50 @@ fun AuthScreen(
                     Text("Cancel", color = CampusTextMuted)
                 }
             },
-            title = { Text("Reset Password", fontWeight = FontWeight.Bold) },
+            title = { Text("Reset Password", fontWeight = FontWeight.Bold, color = CampusInk) },
             text = {
                 Column {
                     Text(
-                        "Enter your registered email and a new password.",
+                        "Enter your registered account email and choose a new password.",
                         fontSize = 13.sp,
                         color = CampusTextMuted
                     )
-                    Spacer(modifier = Modifier.height(10.dp))
+                    Spacer(modifier = Modifier.height(12.dp))
                     OutlinedTextField(
                         value = resetEmail,
-                        onValueChange = { resetEmail = it },
-                        label = { Text("Email") },
+                        onValueChange = { resetEmail = it; resetLocalError = null },
+                        label = { Text("Email Address") },
                         singleLine = true,
+                        shape = RoundedCornerShape(12.dp),
                         modifier = Modifier.fillMaxWidth()
                     )
-                    Spacer(modifier = Modifier.height(8.dp))
+                    Spacer(modifier = Modifier.height(10.dp))
                     OutlinedTextField(
                         value = resetNewPassword,
-                        onValueChange = { resetNewPassword = it },
-                        label = { Text("New Password") },
+                        onValueChange = { resetNewPassword = it; resetLocalError = null },
+                        label = { Text("New Password (min 6 chars)") },
                         singleLine = true,
-                        visualTransformation = PasswordVisualTransformation(),
+                        shape = RoundedCornerShape(12.dp),
+                        visualTransformation = if (resetShowPass) VisualTransformation.None else PasswordVisualTransformation(),
+                        trailingIcon = {
+                            IconButton(onClick = { resetShowPass = !resetShowPass }) {
+                                Icon(
+                                    imageVector = if (resetShowPass) Icons.Filled.VisibilityOff else Icons.Filled.Visibility,
+                                    contentDescription = "Toggle password"
+                                )
+                            }
+                        },
                         modifier = Modifier.fillMaxWidth()
                     )
+                    if (resetLocalError != null || authError != null) {
+                        Spacer(modifier = Modifier.height(8.dp))
+                        Text(
+                            text = resetLocalError ?: authError ?: "",
+                            color = Color(0xFFEF4444),
+                            fontSize = 12.sp,
+                            fontWeight = FontWeight.Medium
+                        )
+                    }
                 }
             },
             containerColor = Color.White,

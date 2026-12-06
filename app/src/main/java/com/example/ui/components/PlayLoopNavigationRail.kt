@@ -11,6 +11,7 @@ import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.automirrored.filled.Chat
 import androidx.compose.material.icons.automirrored.filled.Logout
 import androidx.compose.material.icons.filled.ConfirmationNumber
 import androidx.compose.material.icons.filled.Groups
@@ -64,6 +65,7 @@ fun PlayLoopNavigationRail(
             NavItem(Screen.FindGames, "Games", Icons.Filled.Groups, "rail_nav_games"),
             NavItem(Screen.NearbyRadar, "Radar", Icons.Filled.Radar, "rail_nav_radar"),
             NavItem(Screen.MyBookings, "Bookings", Icons.Filled.ConfirmationNumber, "rail_nav_bookings"),
+            NavItem(Screen.GameChat, "Chat", Icons.AutoMirrored.Filled.Chat, "rail_nav_chat"),
             NavItem(Screen.PlayerProfile, "Profile", Icons.Filled.Person, "rail_nav_profile")
         )
     }

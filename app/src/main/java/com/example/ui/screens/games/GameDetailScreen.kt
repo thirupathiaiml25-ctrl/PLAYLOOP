@@ -77,6 +77,7 @@ fun GameDetailScreen(
     val members by viewModel.selectedGameMembers.collectAsState()
     val currentUser by viewModel.currentUser.collectAsState()
     val allPlayers by viewModel.allPlayers.collectAsState()
+    val notifications by viewModel.notifications.collectAsState()
 
     var showRatingDialogForMember by remember { mutableStateOf<GameMemberEntity?>(null) }
     var ratingStars by remember { mutableStateOf(5) }
@@ -290,6 +291,51 @@ fun GameDetailScreen(
         }
 
         Spacer(modifier = Modifier.height(16.dp))
+
+        // SquadFill Banner when team needs more players
+        if (g.openPositions > 0 && g.status != "COMPLETED") {
+            Card(
+                colors = CardDefaults.cardColors(containerColor = CampusSurfaceLavender),
+                border = BorderStroke(1.dp, CampusBorder),
+                shape = RoundedCornerShape(14.dp),
+                modifier = Modifier.fillMaxWidth()
+            ) {
+                Row(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .padding(14.dp),
+                    horizontalArrangement = Arrangement.SpaceBetween,
+                    verticalAlignment = Alignment.CenterVertically
+                ) {
+                    Column(modifier = Modifier.weight(1f)) {
+                        Text(
+                            text = "SquadFill • ${g.openPositions} spot${if (g.openPositions == 1) "" else "s"} open",
+                            fontWeight = FontWeight.Bold,
+                            fontSize = 14.sp,
+                            color = CampusPrimary
+                        )
+                        Text(
+                            text = if (isApprovedMember) "Invite nearby athletes so the match can kick off with a full squad."
+                            else "Spots available! Request to join or get invited by the captain.",
+                            fontSize = 12.sp,
+                            color = CampusTextMuted
+                        )
+                    }
+                    if (isApprovedMember) {
+                        Button(
+                            onClick = { showInviteDialog = true },
+                            colors = ButtonDefaults.buttonColors(containerColor = CampusPrimary),
+                            shape = RoundedCornerShape(10.dp)
+                        ) {
+                            Icon(Icons.Filled.PersonAdd, contentDescription = null, modifier = Modifier.size(15.dp))
+                            Spacer(modifier = Modifier.width(4.dp))
+                            Text("Invite", fontSize = 12.sp, fontWeight = FontWeight.Bold)
+                        }
+                    }
+                }
+            }
+            Spacer(modifier = Modifier.height(14.dp))
+        }
 
         // CampusX Friend-Request-Style Approval Panel (Pending Join Requests)
         if (isCreator && pendingRequests.isNotEmpty()) {
@@ -556,19 +602,25 @@ fun GameDetailScreen(
         Spacer(modifier = Modifier.height(24.dp))
     }
 
-    // Invite Player Dialog
+    // Invite Player Dialog (with duplicate invite prevention)
     if (showInviteDialog) {
-        val memberIds = members.map { it.userId }.toSet()
-        val inviteCandidates = allPlayers.filter { it.id != currentUser?.id && it.id !in memberIds }
+        val activeMemberIds = members.filter { it.requestStatus == "ACCEPTED" || it.requestStatus == "PENDING" }.map { it.userId }.toSet()
+        val pendingInviteUserIds = notifications.filter {
+            it.type == "INVITATION" && it.referenceId == g.id && it.requestStatus == "PENDING"
+        }.map { it.userId }.toSet()
+        val inviteCandidates = allPlayers.filter {
+            it.id != currentUser?.id && it.role != "OWNER" && it.id !in activeMemberIds
+        }
         AlertDialog(
             onDismissRequest = { showInviteDialog = false },
             title = { Text("Invite Players to Squad", fontWeight = FontWeight.Bold) },
             text = {
                 if (inviteCandidates.isEmpty()) {
-                    Text("All registered players are already in this match or invited.", fontSize = 13.sp, color = CampusTextMuted)
+                    Text("All registered players are already in this match or have pending requests.", fontSize = 13.sp, color = CampusTextMuted)
                 } else {
                     Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
-                        inviteCandidates.take(6).forEach { candidate ->
+                        inviteCandidates.take(8).forEach { candidate ->
+                            val alreadyInvited = candidate.id in pendingInviteUserIds
                             Surface(
                                 shape = RoundedCornerShape(12.dp),
                                 color = CampusSurfaceLavender,
@@ -584,17 +636,32 @@ fun GameDetailScreen(
                                 ) {
                                     Column(modifier = Modifier.weight(1f)) {
                                         Text(candidate.displayName, fontWeight = FontWeight.Bold, fontSize = 13.sp, color = CampusInk)
-                                        Text("${candidate.preferredSports} • ${candidate.skillLevel}", fontSize = 11.sp, color = CampusTextMuted)
+                                        Text("${candidate.preferredSports} • ${candidate.skillLevel} • ★ ${candidate.ratingAverage}", fontSize = 11.sp, color = CampusTextMuted)
                                     }
-                                    Button(
-                                        onClick = {
-                                            viewModel.invitePlayerToGame(g.id, candidate.id)
-                                            showInviteDialog = false
-                                        },
-                                        colors = ButtonDefaults.buttonColors(containerColor = CampusPrimary),
-                                        shape = RoundedCornerShape(8.dp)
-                                    ) {
-                                        Text("Invite", fontSize = 11.sp, fontWeight = FontWeight.Bold)
+                                    if (alreadyInvited) {
+                                        Surface(
+                                            color = Color(0xFFFEF3C7),
+                                            shape = RoundedCornerShape(8.dp)
+                                        ) {
+                                            Text(
+                                                "Invited",
+                                                fontSize = 11.sp,
+                                                fontWeight = FontWeight.Bold,
+                                                color = Color(0xFF92400E),
+                                                modifier = Modifier.padding(horizontal = 10.dp, vertical = 6.dp)
+                                            )
+                                        }
+                                    } else {
+                                        Button(
+                                            onClick = {
+                                                viewModel.invitePlayerToGame(g.id, candidate.id)
+                                                showInviteDialog = false
+                                            },
+                                            colors = ButtonDefaults.buttonColors(containerColor = CampusPrimary),
+                                            shape = RoundedCornerShape(8.dp)
+                                        ) {
+                                            Text("Invite", fontSize = 11.sp, fontWeight = FontWeight.Bold)
+                                        }
                                     }
                                 }
                             }

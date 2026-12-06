@@ -77,6 +77,7 @@ const facilitySchema = new mongoose.Schema(
     reviewsCount: { type: Number, default: 38 },
     contactPhone: { type: String, default: '+91 98765 43210' },
     imageUrl: { type: String, default: '' },
+    isActive: { type: Boolean, default: true },
     geoLocation: { type: geoPointSchema, default: () => ({ type: 'Point', coordinates: [77.5946, 12.9716] }) }
   },
   baseSchemaOptions

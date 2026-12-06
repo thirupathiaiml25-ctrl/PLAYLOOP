@@ -777,10 +777,10 @@ fun NearbyRadarScreen(
                 onDismissRequest = { inviteTargetPlayer = null },
                 title = { Text("Invite ${target.displayName}", fontWeight = FontWeight.Bold) },
                 text = {
-                    val activeOpen = openGames.filter { it.status == "OPEN" }
+                    val activeOpen = openGames.filter { it.openPositions > 0 && it.status != "COMPLETED" && it.status != "CANCELLED" }
                     if (activeOpen.isEmpty()) {
                         Text(
-                            "No open games available yet. Create a match first to send a squad invitation!",
+                            "No open games with spots left right now. Create a match first to send a squad invitation!",
                             fontSize = 13.sp,
                             color = CampusTextMuted
                         )
@@ -803,7 +803,7 @@ fun NearbyRadarScreen(
                                     Column(modifier = Modifier.padding(12.dp)) {
                                         Text(game.title, fontWeight = FontWeight.Bold, fontSize = 14.sp, color = CampusInk)
                                         Text(
-                                            "${game.sport} • ${game.facilityName} • ${game.openPositions} spots left",
+                                            "${game.sport} • ${game.facilityName} • ${game.date} ${game.startTime} • ${game.openPositions} spots left",
                                             fontSize = 11.sp,
                                             color = CampusTextMuted
                                         )
@@ -814,7 +814,7 @@ fun NearbyRadarScreen(
                     }
                 },
                 confirmButton = {
-                    if (openGames.none { it.status == "OPEN" }) {
+                    if (openGames.none { it.openPositions > 0 && it.status != "COMPLETED" && it.status != "CANCELLED" }) {
                         Button(
                             onClick = {
                                 inviteTargetPlayer = null

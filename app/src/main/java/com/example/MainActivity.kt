@@ -5,6 +5,7 @@ import androidx.activity.ComponentActivity
 import androidx.activity.compose.BackHandler
 import androidx.activity.compose.setContent
 import androidx.activity.enableEdgeToEdge
+import androidx.compose.animation.Crossfade
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.layout.Row
@@ -63,6 +64,8 @@ fun PlayLoopApp(viewModel: PlayLoopViewModel = viewModel()) {
     val currentUser by viewModel.currentUser.collectAsState()
     val isLoggedIn by viewModel.isLoggedIn.collectAsState()
     val unreadCount by viewModel.unreadNotificationsCount.collectAsState()
+    val activeChatGame by viewModel.activeChatGame.collectAsState()
+    val isChatHub = currentScreen == Screen.GameChat && activeChatGame == null
 
     val snackbarHostState = remember { SnackbarHostState() }
 
@@ -92,7 +95,9 @@ fun PlayLoopApp(viewModel: PlayLoopViewModel = viewModel()) {
                     currentScreen = currentScreen,
                     isOwner = isOwner,
                     currentUser = currentUser,
-                    onNavigate = { screen -> viewModel.navigateTo(screen) },
+                    onNavigate = { screen ->
+                        if (screen == Screen.GameChat) viewModel.openChatHub() else viewModel.navigateTo(screen)
+                    },
                     onLogout = { viewModel.logout() }
                 )
 
@@ -104,9 +109,12 @@ fun PlayLoopApp(viewModel: PlayLoopViewModel = viewModel()) {
                             currentScreen = currentScreen,
                             currentUser = currentUser,
                             unreadCount = unreadCount,
+                            isChatHub = isChatHub,
                             onNavigateBack = {
-                                if (!viewModel.navigateBack()) {
-                                    viewModel.navigateTo(Screen.Home)
+                                if (currentScreen == Screen.GameChat && activeChatGame != null) {
+                                    viewModel.closeActiveChatRoom()
+                                } else if (!viewModel.navigateBack()) {
+                                    viewModel.navigateTo(if (isOwner) Screen.OwnerDashboard else Screen.Home)
                                 }
                             },
                             onOpenNotifications = {
@@ -145,9 +153,12 @@ fun PlayLoopApp(viewModel: PlayLoopViewModel = viewModel()) {
                             currentScreen = currentScreen,
                             currentUser = currentUser,
                             unreadCount = unreadCount,
+                            isChatHub = isChatHub,
                             onNavigateBack = {
-                                if (!viewModel.navigateBack()) {
-                                    viewModel.navigateTo(Screen.Home)
+                                if (currentScreen == Screen.GameChat && activeChatGame != null) {
+                                    viewModel.closeActiveChatRoom()
+                                } else if (!viewModel.navigateBack()) {
+                                    viewModel.navigateTo(if (isOwner) Screen.OwnerDashboard else Screen.Home)
                                 }
                             },
                             onOpenNotifications = {
@@ -165,7 +176,7 @@ fun PlayLoopApp(viewModel: PlayLoopViewModel = viewModel()) {
                             currentScreen = currentScreen,
                             isOwner = isOwner,
                             onNavigate = { screen ->
-                                viewModel.navigateTo(screen)
+                                if (screen == Screen.GameChat) viewModel.openChatHub() else viewModel.navigateTo(screen)
                             }
                         )
                     }
@@ -197,25 +208,27 @@ fun AppScreenContent(
     modifier: Modifier = Modifier
 ) {
     Box(modifier = modifier) {
-        when (currentScreen) {
-            Screen.Auth -> AuthScreen(viewModel)
-            Screen.Home -> HomeScreen(viewModel)
-            Screen.ExploreGrounds -> ExploreGroundsScreen(viewModel)
-            Screen.FacilityDetail -> FacilityDetailScreen(viewModel)
-            Screen.FindGames -> FindGamesScreen(viewModel)
-            Screen.GameDetail -> GameDetailScreen(viewModel)
-            Screen.CreateGame -> CreateGameScreen(viewModel)
-            Screen.NearbyRadar -> NearbyRadarScreen(
-                viewModel = viewModel,
-                onNavigateToFacility = { facId -> viewModel.selectFacility(facId) },
-                onNavigateToCreateGame = { viewModel.startCreateNewGame() }
-            )
-            Screen.MyBookings -> MyBookingsScreen(viewModel)
-            Screen.Notifications -> NotificationsScreen(viewModel)
-            Screen.PlayerProfile -> PlayerProfileScreen(viewModel)
-            Screen.OwnerDashboard -> OwnerDashboardScreen(viewModel)
-            Screen.AddEditFacility -> AddFacilityScreen(viewModel)
-            Screen.GameChat -> GameChatScreen(viewModel)
+        Crossfade(targetState = currentScreen, label = "ScreenCrossfade") { screen ->
+            when (screen) {
+                Screen.Auth -> AuthScreen(viewModel)
+                Screen.Home -> HomeScreen(viewModel)
+                Screen.ExploreGrounds -> ExploreGroundsScreen(viewModel)
+                Screen.FacilityDetail -> FacilityDetailScreen(viewModel)
+                Screen.FindGames -> FindGamesScreen(viewModel)
+                Screen.GameDetail -> GameDetailScreen(viewModel)
+                Screen.CreateGame -> CreateGameScreen(viewModel)
+                Screen.NearbyRadar -> NearbyRadarScreen(
+                    viewModel = viewModel,
+                    onNavigateToFacility = { facId -> viewModel.selectFacility(facId) },
+                    onNavigateToCreateGame = { viewModel.startCreateNewGame() }
+                )
+                Screen.MyBookings -> MyBookingsScreen(viewModel)
+                Screen.Notifications -> NotificationsScreen(viewModel)
+                Screen.PlayerProfile -> PlayerProfileScreen(viewModel)
+                Screen.OwnerDashboard -> OwnerDashboardScreen(viewModel)
+                Screen.AddEditFacility -> AddFacilityScreen(viewModel)
+                Screen.GameChat -> GameChatScreen(viewModel)
+            }
         }
     }
 }

@@ -42,7 +42,9 @@ router.get('/', async (req, res) => {
 
     const [bookings, notifications, ratings] = await Promise.all([
       userId ? Booking.find(bookingFilter).sort({ createdAt: -1 }) : [],
-      userId ? InAppNotification.find({ userId }).sort({ createdAt: -1 }) : [],
+      userId
+        ? InAppNotification.find({ $or: [{ userId }, { senderId: userId }] }).sort({ createdAt: -1 })
+        : [],
       PlayerRating.find().sort({ createdAt: -1 })
     ]);
 

@@ -33,7 +33,7 @@ import java.util.Locale
         InAppNotificationEntity::class,
         ChatMessageEntity::class
     ],
-    version = 5,
+    version = 6,
     exportSchema = false
 )
 abstract class PlayLoopDatabase : RoomDatabase() {

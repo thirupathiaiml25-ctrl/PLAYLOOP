@@ -6,7 +6,10 @@ const router = express.Router();
 // GET /api/notifications/:userId
 router.get('/:userId', async (req, res) => {
   try {
-    const notifications = await InAppNotification.find({ userId: req.params.userId }).sort({
+    const uid = req.params.userId;
+    const notifications = await InAppNotification.find({
+      $or: [{ userId: uid }, { senderId: uid }]
+    }).sort({
       createdAt: -1
     });
     res.json({ success: true, notifications: notifications.map((n) => n.toJSON()) });

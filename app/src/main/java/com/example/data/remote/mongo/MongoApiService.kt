@@ -115,6 +115,11 @@ data class MongoToggleBlockRequest(
     val blocked: Boolean
 )
 
+data class MongoUpdateSlotRequest(
+    val isBlocked: Boolean? = null,
+    val pricePaise: Long? = null
+)
+
 data class MongoSlotResponse(
     val success: Boolean = false,
     val slot: SlotEntity? = null
@@ -295,6 +300,12 @@ interface MongoApiService {
     suspend fun toggleSlotBlock(
         @Path("slotId") slotId: String,
         @Body request: MongoToggleBlockRequest
+    ): Response<MongoSlotResponse>
+
+    @PATCH("api/facilities/slots/{slotId}")
+    suspend fun updateSlot(
+        @Path("slotId") slotId: String,
+        @Body request: MongoUpdateSlotRequest
     ): Response<MongoSlotResponse>
 
     @POST("api/facilities/book")
